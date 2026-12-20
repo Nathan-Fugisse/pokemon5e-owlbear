@@ -1,0 +1,16 @@
+{
+  "name": "Sistema",
+  "version": "2.0.0",
+  "manifest_version": 1,
+  "description": "HUD holográfica, missões e notificações para suas sessões de RPG.",
+  "author": "Projeto Sistema",
+  "icon": "/icon.svg",
+  "background_url": "/background.html",
+  "action": {
+    "title": "Sistema",
+    "icon": "/icon.svg",
+    "popover": "/",
+    "width": 520,
+    "height": 760
+  }
+}
