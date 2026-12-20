@@ -1,5 +1,6 @@
 import OBR from "@owlbear-rodeo/sdk";
 import { readRoomState, writeRoomState } from "../shared/room";
+import { openHud } from "../shared/hud";
 import { BROADCAST_CHANNEL, PLAYER_NAME_KEY, type RoomState, type SystemNotice, type SystemWindow, type WindowCategory, type WindowTheme } from "../shared/types";
 import "./style.css";
 
@@ -13,7 +14,10 @@ const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ({ "&"
 const id = () => crypto.randomUUID();
 
 function shell(content: string): void {
-  app.innerHTML = `<header class="top"><div class="brand-mark">S</div><div><div class="eyebrow">INTERFACE DE ADMINISTRAÇÃO</div><h1>SISTEMA</h1></div><span class="role">${isGM ? "MESTRE" : "JOGADOR"}</span></header>${content}`;
+  app.innerHTML = `<header class="top"><div class="brand-mark">S</div><div><div class="eyebrow">INTERFACE DE ADMINISTRAÇÃO</div><h1>SISTEMA</h1></div><button type="button" class="hud-reopen" id="open-hud">ABRIR / REABRIR HUD</button><span class="role">${isGM ? "MESTRE" : "JOGADOR"}</span></header>${content}`;
+  document.querySelector<HTMLButtonElement>("#open-hud")?.addEventListener("click", () => {
+    void openHud().then(() => toast("HUD aberta.")).catch((error) => toast(error instanceof Error ? error.message : "Não foi possível abrir a HUD.", true));
+  });
 }
 
 function renderLocked(): void {
@@ -33,7 +37,7 @@ function render(): void {
         <div class="two"><label>CATEGORIA<select id="category"><option>MISSÃO</option><option>INFORMAÇÃO</option><option>ALERTA</option><option>STATUS</option><option>EVENTO</option></select></label><label>DIFICULDADE<input id="difficulty" maxlength="24" placeholder="Ex.: C / Nível 5" /></label></div>
         <label>CONTEÚDO<textarea id="body" maxlength="5000" rows="6" spellcheck="true" placeholder="Escreva o conteúdo que os jogadores verão..." required></textarea></label>
         <div class="two"><label>PRAZO<input id="deadline" maxlength="50" placeholder="Ex.: 12 dias" /></label><label>TEMA<select id="theme"><option value="blue">Azul</option><option value="red">Vermelho</option><option value="green">Verde</option><option value="purple">Roxo</option><option value="gold">Dourado</option></select></label></div>
-        <div class="checks"><label class="check"><input type="checkbox" id="closable" checked disabled /> Fechar pela HUD (desativado para não bloquear o tabuleiro)</label><label class="check"><input type="checkbox" id="pinned" /> Fixar na tela</label></div>
+        <div class="checks"><label class="check"><input type="checkbox" id="closable" checked /> Permitir fechar pela HUD</label><label class="check"><input type="checkbox" id="pinned" /> Fixar na tela</label></div>
         <label>DESTINATÁRIOS<select id="recipient-mode"><option value="all">Todos os participantes</option><option value="selected">Selecionar participantes</option></select></label>
         <div id="recipient-list" class="recipient-list">${playerOptions}</div><p class="hint security-note">A seleção individual nesta versão controla a exibição na HUD, mas não é confidencial: os metadados da sala são compartilhados com os participantes. Não envie segredos por esse recurso.</p>
         <button class="primary" type="submit">SALVAR E PUBLICAR NA HUD <span>↗</span></button>
@@ -42,7 +46,7 @@ function render(): void {
     </section>
     <section class="panel"><div class="section-heading"><h3>NOTIFICAÇÃO RÁPIDA</h3><span class="chip">TEMPO REAL</span></div><form id="notice-form" class="form"><label>TÍTULO<input id="notice-title" maxlength="70" placeholder="Ex.: ALERTA DO SISTEMA" required /></label><label>MENSAGEM<textarea id="notice-message" maxlength="500" rows="2" spellcheck="true" placeholder="Mensagem curta..." required></textarea></label><div class="two"><label>TIPO<select id="notice-kind"><option value="MISSION">Nova missão</option><option value="WARNING">Alerta</option><option value="REWARD">Recompensa</option><option value="INFO">Informação</option></select></label><label>DURAÇÃO<select id="notice-duration"><option value="4000">4 segundos</option><option value="7000" selected>7 segundos</option><option value="12000">12 segundos</option></select></label></div><button class="primary" type="submit">ENVIAR NOTIFICAÇÃO</button></form></section>
     <section class="panel"><div class="section-heading"><h3>JANELAS PUBLICADAS</h3><span class="chip">${state.windows.length}/30</span></div><div class="window-list">${windowRows}</div></section>
-    <footer> SISTEMA · OWLBEAR RODEO · V2.0.3 </footer>
+    <footer> SISTEMA · OWLBEAR RODEO · V2.0.4 </footer>
   </main>`);
   bindEvents();
 }

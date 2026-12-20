@@ -1,40 +1,44 @@
 import OBR from "@owlbear-rodeo/sdk";
-import { EXTENSION_ID, PLAYER_NAME_KEY } from "./shared/types";
+import { PLAYER_NAME_KEY } from "./shared/types";
+import { openHud } from "./shared/hud";
 
-const HUD_MODAL_ID = `${EXTENSION_ID}/hud-overlay`;
 let opening = false;
 let opened = false;
 
-async function openHud(): Promise<void> {
-  if (opening || opened || !OBR.isAvailable) return;
+async function syncProfileName(): Promise<void> {
+  try {
+    const profileName = (await OBR.player.getName()).trim();
+    if (profileName) {
+      const metadata = await OBR.player.getMetadata();
+      if (metadata[PLAYER_NAME_KEY] !== profileName) {
+        await OBR.player.setMetadata({ [PLAYER_NAME_KEY]: profileName });
+      }
+    }
+  } catch (error) {
+    // A sincronização do nome não deve impedir a HUD de abrir.
+    console.warn("Sistema: não foi possível sincronizar o nome do perfil.", error);
+  }
+}
+
+async function initialize(): Promise<void> {
+  if (opening || opened) return;
   opening = true;
   try {
-    try {
-      const profileName = (await OBR.player.getName()).trim();
-      if (profileName) await OBR.player.setMetadata({ [PLAYER_NAME_KEY]: profileName });
-    } catch (error) {
-      // Falha na sincronização do nome não deve impedir a HUD de abrir.
-      console.warn("Sistema: não foi possível sincronizar o nome do perfil.", error);
-    }
-
-    // HUD informativa: o modal não captura mouse/toque e não bloqueia o tabuleiro.
-    await OBR.modal.open({
-      id: HUD_MODAL_ID,
-      url: "/hud.html",
-      fullScreen: true,
-      hideBackdrop: true,
-      hidePaper: true,
-      disablePointerEvents: true,
-    });
+    await syncProfileName();
+    await openHud();
     opened = true;
     console.info("Sistema: HUD carregada para este participante.");
   } catch (error) {
-    console.error("Sistema: não foi possível abrir a HUD.", error);
+    // Não marca como aberta: o painel do Owlbear poderá tentar novamente.
+    console.error("Sistema: não foi possível abrir a HUD automaticamente.", error);
   } finally {
     opening = false;
   }
 }
 
 OBR.onReady(() => {
-  void openHud();
+  void initialize();
+  OBR.player.onChange(() => {
+    void syncProfileName();
+  });
 });

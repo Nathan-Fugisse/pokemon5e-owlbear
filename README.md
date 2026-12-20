@@ -1,4 +1,4 @@
-# Sistema — Owlbear Rodeo 2.0.3
+# Sistema — Owlbear Rodeo 2.0.4
 
 Extensão reconstruída seguindo a arquitetura do projeto RPG Boss Bar 1.10.2: Owlbear Extension Manifest v1, TypeScript, Vite, SDK oficial e publicação na Vercel.
 
@@ -45,7 +45,7 @@ O resultado é gerado em `dist/`. Confirme que `dist/manifest.json`, `dist/backg
 4. Depois do deploy, abra `https://SEU-DOMINIO/manifest.json` e confirme que o JSON está acessível.
 5. Adicione exatamente essa URL como extensão no Owlbear Rodeo.
 
-O endpoint `https://SEU-DOMINIO/api/health` deve retornar o estado da API.
+O endpoint `https://SEU-DOMINIO/api/health` deve retornar o estado da API (versão 2.0.4).
 
 ## Funcionalidades incluídas
 
@@ -53,8 +53,8 @@ O endpoint `https://SEU-DOMINIO/api/health` deve retornar o estado da API.
 - Criação, edição e exclusão de janelas.
 - Categorias, cinco temas de cor, dificuldade e prazo.
 - Destinatários: todos ou seleção de jogadores conectados.
-- HUD flutuante aberta automaticamente pelo background.
-- Janelas holográficas informativas, renderizadas em modo click-through para preservar a interação com o tabuleiro.
+- HUD flutuante aberta automaticamente pelo background, com opção manual para reabrir.
+- Janelas holográficas interativas: arrastar, minimizar e fechar quando permitido. As áreas transparentes permanecem click-through para preservar a interação com o tabuleiro.
 - Notificações rápidas por Broadcast API.
 - Sincronização das janelas por metadados da sala.
 - Endpoint de saúde da implantação Vercel.
@@ -71,9 +71,9 @@ Os metadados de sala são limitados; o app limita o estado a 30 janelas e 12 KB 
 
 - Manifest v1: `action.popover` é uma string (`"/"`), não um objeto.
 - Os caminhos do Manifest e dos recursos usam caminhos absolutos a partir da raiz do domínio, apropriados para deploy na Vercel.
-- A HUD usa `OBR.modal.open` em modo `disablePointerEvents: true`: ela aparece automaticamente, mas não captura cliques ou toques do tabuleiro. Para garantir o click-through, os cartões são apenas visuais nesta versão (sem arrastar, minimizar ou fechar pela HUD).
+- A HUD usa `OBR.modal.open` em tela cheia, com eventos habilitados no iframe e `pointer-events` controlado por elemento: somente as janelas capturam interação; áreas transparentes continuam permitindo cliques no tabuleiro.
 - Cada participante publica o nome do perfil em metadados próprios; o painel do mestre usa esses nomes para identificar os participantes conectados.
-- A HUD não é um recurso secreto: como overlay de interface, os jogadores podem interagir com suas janelas, mas não alteram os dados compartilhados.
+- A HUD não é um recurso secreto: como overlay de interface, os jogadores podem interagir com suas janelas; fechar e minimizar afetam apenas a visualização local, sem alterar os dados compartilhados.
 
 ## Próximas etapas recomendadas
 
