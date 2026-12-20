@@ -11,7 +11,8 @@ async function openHud(): Promise<void> {
     await OBR.modal.open({
       id: HUD_MODAL_ID,
       url: "/hud.html",
-      fullScreen: true,
+      width: 520,
+      height: 760,
       hideBackdrop: true,
       hidePaper: true,
       disablePointerEvents: false,
