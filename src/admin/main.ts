@@ -31,7 +31,7 @@ function render(): void {
         <input type="hidden" id="window-id" />
         <label>TÍTULO<input id="title" maxlength="90" placeholder="Ex.: Nova missão do sistema" required /></label>
         <div class="two"><label>CATEGORIA<select id="category"><option>MISSÃO</option><option>INFORMAÇÃO</option><option>ALERTA</option><option>STATUS</option><option>EVENTO</option></select></label><label>DIFICULDADE<input id="difficulty" maxlength="24" placeholder="Ex.: C / Nível 5" /></label></div>
-        <label>CONTEÚDO<textarea id="body" maxlength="5000" rows="6" placeholder="Escreva o conteúdo que os jogadores verão..." required></textarea></label>
+        <label>CONTEÚDO<textarea id="body" maxlength="5000" rows="6" spellcheck="true" placeholder="Escreva o conteúdo que os jogadores verão..." required></textarea></label>
         <div class="two"><label>PRAZO<input id="deadline" maxlength="50" placeholder="Ex.: 12 dias" /></label><label>TEMA<select id="theme"><option value="blue">Azul</option><option value="red">Vermelho</option><option value="green">Verde</option><option value="purple">Roxo</option><option value="gold">Dourado</option></select></label></div>
         <div class="checks"><label class="check"><input type="checkbox" id="closable" checked /> Jogador pode fechar</label><label class="check"><input type="checkbox" id="pinned" /> Fixar na tela</label></div>
         <label>DESTINATÁRIOS<select id="recipient-mode"><option value="all">Todos os participantes</option><option value="selected">Selecionar participantes</option></select></label>
@@ -40,9 +40,9 @@ function render(): void {
         <button class="secondary" type="button" id="reset-form">LIMPAR FORMULÁRIO</button>
       </form>
     </section>
-    <section class="panel"><div class="section-heading"><h3>NOTIFICAÇÃO RÁPIDA</h3><span class="chip">TEMPO REAL</span></div><form id="notice-form" class="form"><label>TÍTULO<input id="notice-title" maxlength="70" placeholder="Ex.: ALERTA DO SISTEMA" required /></label><label>MENSAGEM<textarea id="notice-message" maxlength="500" rows="2" placeholder="Mensagem curta..." required></textarea></label><div class="two"><label>TIPO<select id="notice-kind"><option value="MISSION">Nova missão</option><option value="WARNING">Alerta</option><option value="REWARD">Recompensa</option><option value="INFO">Informação</option></select></label><label>DURAÇÃO<select id="notice-duration"><option value="4000">4 segundos</option><option value="7000" selected>7 segundos</option><option value="12000">12 segundos</option></select></label></div><button class="primary" type="submit">ENVIAR NOTIFICAÇÃO</button></form></section>
+    <section class="panel"><div class="section-heading"><h3>NOTIFICAÇÃO RÁPIDA</h3><span class="chip">TEMPO REAL</span></div><form id="notice-form" class="form"><label>TÍTULO<input id="notice-title" maxlength="70" placeholder="Ex.: ALERTA DO SISTEMA" required /></label><label>MENSAGEM<textarea id="notice-message" maxlength="500" rows="2" spellcheck="true" placeholder="Mensagem curta..." required></textarea></label><div class="two"><label>TIPO<select id="notice-kind"><option value="MISSION">Nova missão</option><option value="WARNING">Alerta</option><option value="REWARD">Recompensa</option><option value="INFO">Informação</option></select></label><label>DURAÇÃO<select id="notice-duration"><option value="4000">4 segundos</option><option value="7000" selected>7 segundos</option><option value="12000">12 segundos</option></select></label></div><button class="primary" type="submit">ENVIAR NOTIFICAÇÃO</button></form></section>
     <section class="panel"><div class="section-heading"><h3>JANELAS PUBLICADAS</h3><span class="chip">${state.windows.length}/30</span></div><div class="window-list">${windowRows}</div></section>
-    <footer> SISTEMA · OWLBEAR RODEO · V2.0.0 </footer>
+    <footer> SISTEMA · OWLBEAR RODEO · V2.0.2 </footer>
   </main>`);
   bindEvents();
 }
@@ -96,13 +96,13 @@ async function saveWindow(): Promise<void> {
     const item: SystemWindow = {
       id: existingId || id(), title: (document.querySelector<HTMLInputElement>("#title")!).value.trim(),
       category: (document.querySelector<HTMLSelectElement>("#category")!).value as WindowCategory,
-      body: (document.querySelector<HTMLTextAreaElement>("#body")!).value.trim(),
+      body: (document.querySelector<HTMLTextAreaElement>("#body")!).value,
       theme: (document.querySelector<HTMLSelectElement>("#theme")!).value as WindowTheme,
       difficulty: (document.querySelector<HTMLInputElement>("#difficulty")!).value.trim(), deadline: (document.querySelector<HTMLInputElement>("#deadline")!).value.trim(),
       recipients, recipientIds: recipients === "selected" ? [...selectedRecipients] : [], createdAt: current?.createdAt ?? Date.now(),
       closable: (document.querySelector<HTMLInputElement>("#closable")!).checked, minimizedByDefault: false, pinned: (document.querySelector<HTMLInputElement>("#pinned")!).checked,
     };
-    if (!item.title || !item.body) throw new Error("Preencha o título e o conteúdo.");
+    if (!item.title.trim() || !item.body.trim()) throw new Error("Preencha o título e o conteúdo.");
     const next = current ? state.windows.map((w) => w.id === existingId ? item : w) : [item, ...state.windows];
     await writeRoomState({ ...state, windows: next });
     state = await readRoomState(); resetForm(); render(); toast("Janela publicada na HUD.");
@@ -117,8 +117,8 @@ async function deleteWindow(windowId: string): Promise<void> {
 
 async function sendNotice(): Promise<void> {
   try {
-    const notice: SystemNotice = { id: id(), title: (document.querySelector<HTMLInputElement>("#notice-title")!).value.trim(), message: (document.querySelector<HTMLTextAreaElement>("#notice-message")!).value.trim(), kind: (document.querySelector<HTMLSelectElement>("#notice-kind")!).value as SystemNotice["kind"], duration: Number((document.querySelector<HTMLSelectElement>("#notice-duration")!).value), createdAt: Date.now() };
-    if (!notice.title || !notice.message) throw new Error("Preencha o título e a mensagem.");
+    const notice: SystemNotice = { id: id(), title: (document.querySelector<HTMLInputElement>("#notice-title")!).value.trim(), message: (document.querySelector<HTMLTextAreaElement>("#notice-message")!).value, kind: (document.querySelector<HTMLSelectElement>("#notice-kind")!).value as SystemNotice["kind"], duration: Number((document.querySelector<HTMLSelectElement>("#notice-duration")!).value), createdAt: Date.now() };
+    if (!notice.title.trim() || !notice.message.trim()) throw new Error("Preencha o título e a mensagem.");
     await OBR.broadcast.sendMessage(BROADCAST_CHANNEL, notice, { destination: "ALL" });
     (document.querySelector<HTMLFormElement>("#notice-form")!).reset(); toast("Notificação enviada.");
   } catch (error) { toast(error instanceof Error ? error.message : "Falha ao enviar notificação.", true); }
