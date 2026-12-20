@@ -1,6 +1,7 @@
 export const EXTENSION_ID = "com.projetosistema.owlbear";
 export const ROOM_KEY = `${EXTENSION_ID}/room-state`;
 export const BROADCAST_CHANNEL = `${EXTENSION_ID}/notifications`;
+export const PLAYER_NAME_KEY = `${EXTENSION_ID}/player-name`;
 
 export type WindowCategory = "MISSÃO" | "INFORMAÇÃO" | "ALERTA" | "STATUS" | "EVENTO";
 export type WindowTheme = "blue" | "red" | "green" | "purple" | "gold";
