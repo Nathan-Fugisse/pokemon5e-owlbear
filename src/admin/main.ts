@@ -1,80 +1,77 @@
 import OBR from "@owlbear-rodeo/sdk";
 import { readRoomState, writeRoomState } from "../shared/room";
 import { openHud } from "../shared/hud";
-import { BROADCAST_CHANNEL, PLAYER_NAME_KEY, type RoomState, type SystemNotice, type SystemWindow, type WindowCategory, type WindowTheme } from "../shared/types";
+import { BROADCAST_CHANNEL, PLAYER_NAME_KEY, SKILL_ABILITIES, proficiencyForLevel, type AbilityKey, type CharacterSheet, type InventoryItem, type RoomState, type SystemAchievement, type SystemBroadcast, type SystemCondition, type SystemHistoryItem, type SystemMission, type SystemNotice, type SystemWindow, type WindowCategory, type WindowTheme, type SkillName } from "../shared/types";
 import "./style.css";
 
 const app = document.querySelector<HTMLDivElement>("#app")!;
-let isGM = false;
-let state: RoomState;
+let isGM = false; let state: RoomState;
 let players: Array<{ id: string; name: string; role: string }> = [];
 let selectedRecipients = new Set<string>();
-
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" } as Record<string, string>)[char]);
 const id = () => crypto.randomUUID();
+const field = (name: string, label: string, value = "0") => `<label>${label}<input type="number" data-attribute="${name}" value="${escapeHtml(value)}" /></label>`;
+const abilityLabels: Record<AbilityKey, string> = { for: "FOR", des: "DES", con: "CON", int: "INT", sab: "SAB", car: "CAR" };
+const skillFields = Object.keys(SKILL_ABILITIES).map((skill) => `<label>${skill} <small>(${abilityLabels[SKILL_ABILITIES[skill as SkillName]]})</small><input type="number" data-skill="${escapeHtml(skill)}" value="0" /></label>`).join("");
 
 function shell(content: string): void {
   app.innerHTML = `<header class="top"><div class="brand-mark">S</div><div><div class="eyebrow">INTERFACE DE ADMINISTRAÇÃO</div><h1>SISTEMA</h1></div><button type="button" class="hud-reopen" id="open-hud">ABRIR / REABRIR HUD</button><span class="role">${isGM ? "MESTRE" : "JOGADOR"}</span></header>${content}`;
-  document.querySelector<HTMLButtonElement>("#open-hud")?.addEventListener("click", () => {
-    void openHud().then(() => toast("HUD aberta.")).catch((error) => toast(error instanceof Error ? error.message : "Não foi possível abrir a HUD.", true));
-  });
+  document.querySelector<HTMLButtonElement>("#open-hud")?.addEventListener("click", () => void openHud().then(() => toast("HUD aberta.")).catch((e) => toast(e instanceof Error ? e.message : "Não foi possível abrir a HUD.", true)));
 }
-
 function renderLocked(): void {
-  shell(`<main><section class="panel welcome"><div class="status-line"><i></i> SISTEMA ONLINE</div><h2>Central de comunicação</h2><p>O painel de criação e gerenciamento é exclusivo do mestre. As janelas enviadas pelo mestre aparecerão automaticamente na HUD flutuante.</p></section><section class="panel"><h3>HUD DO JOGADOR</h3><p>A HUD é carregada automaticamente pelo background da extensão. Se não estiver visível, recarregue a sala e confirme que a extensão está habilitada.</p></section></main>`);
+  shell(`<main><section class="panel welcome"><div class="status-line"><i></i> SISTEMA ONLINE</div><h2>Central de comunicação</h2><p>O mestre administra janelas, fichas, missões, condições e conquistas. As informações destinadas a você aparecem na HUD.</p></section><section class="panel"><h3>HUD DO JOGADOR</h3><p>Se não estiver visível, use o botão de reabrir HUD ou confirme se a extensão está habilitada.</p></section></main>`);
 }
-
 function render(): void {
   if (!isGM) return renderLocked();
-  const windowRows = state.windows.length ? state.windows.map((w) => `<article class="window-row"><div><strong>${escapeHtml(w.title)}</strong><small>${escapeHtml(w.category)} · ${w.recipients === "all" ? "Todos" : `${w.recipientIds.length} selecionado(s)`}</small></div><div class="row-actions"><button class="mini" data-edit="${w.id}">Editar</button><button class="mini danger" data-delete="${w.id}">Excluir</button></div></article>`).join("") : `<p class="muted">Nenhuma janela criada nesta sala.</p>`;
-  const playerOptions = players.map((p) => `<label class="player-option"><input type="checkbox" value="${escapeHtml(p.id)}" ${selectedRecipients.has(p.id) ? "checked" : ""}/><span>${escapeHtml(p.name)}</span><small>${p.role === "GM" ? "Mestre" : "Jogador"}</small></label>`).join("") || `<p class="hint">Nenhum participante conectado no momento.</p>`;
+  const windowRows = state.windows.map(w => `<article class="window-row"><div><strong>${escapeHtml(w.title)}</strong><small>${escapeHtml(w.category)} · ${w.recipients === "all" ? "Todos" : `${w.recipientIds.length} selecionado(s)`}</small></div><div class="row-actions"><button class="mini" data-edit="${w.id}">Editar</button><button class="mini danger" data-delete="${w.id}">Excluir</button></div></article>`).join("") || `<p class="muted">Nenhuma janela criada.</p>`;
+  const playerOptions = players.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (${p.role === "GM" ? "Mestre" : "Jogador"})</option>`).join("");
+  const recipientOptions = players.map(p => `<label class="player-option"><input type="checkbox" value="${escapeHtml(p.id)}" ${selectedRecipients.has(p.id) ? "checked" : ""}/><span>${escapeHtml(p.name)}</span><small>${p.role === "GM" ? "Mestre" : "Jogador"}</small></label>`).join("") || `<p class="hint">Nenhum participante conectado.</p>`;
+  const missionRows = state.missions.map(m => `<article class="window-row"><div><strong>${escapeHtml(m.title)}</strong><small>${escapeHtml(m.status)} · ${escapeHtml(m.difficulty || "Sem dificuldade")}</small></div><div class="row-actions"><button class="mini" data-mission-status="${m.id}" data-status="${m.status}">Alterar status</button><button class="mini danger" data-mission-delete="${m.id}">Excluir</button></div></article>`).join("") || `<p class="muted">Nenhuma missão cadastrada.</p>`;
+  const achievements = state.achievements.map(a => `<article class="window-row"><div><strong>${escapeHtml(a.title)}</strong><small>${escapeHtml(a.description)}</small></div><button class="mini danger" data-achievement-delete="${a.id}">Excluir</button></article>`).join("") || `<p class="muted">Nenhuma conquista registrada.</p>`;
+  const conditions = state.conditions.map(c => `<article class="window-row"><div><strong>${escapeHtml(c.name)}</strong><small>${escapeHtml(c.duration)} · ${escapeHtml(c.description)}</small></div><button class="mini danger" data-condition-delete="${c.id}">Excluir</button></article>`).join("") || `<p class="muted">Nenhuma condição ativa.</p>`;
+  const inventoryRows = state.inventory.map(item => `<article class="window-row"><div><strong>${escapeHtml(item.name)} × ${item.quantity}</strong><small>${escapeHtml(players.find(p => p.id === item.playerId)?.name || "Participante")}: ${escapeHtml(item.description)}</small></div><button class="mini danger" data-inventory-delete="${item.id}">Remover</button></article>`).join("") || `<p class="muted">Nenhum item distribuído.</p>`;
+  const history = state.history.slice(-12).reverse().map(h => `<article class="window-row"><div><strong>${escapeHtml(h.title)}</strong><small>${escapeHtml(h.kind)} · ${new Date(h.createdAt).toLocaleString()}</small><small>${escapeHtml(h.message)}</small></div></article>`).join("") || `<p class="muted">O histórico será preenchido conforme o Sistema for utilizado.</p>`;
   shell(`<main>
-    <section class="panel welcome"><div class="status-line"><i></i> CONEXÃO COM A SALA ATIVA</div><h2>Central do Sistema</h2><p>Crie painéis holográficos e envie notificações diretamente para a HUD dos participantes.</p><div class="stats"><div><b>${state.windows.length}</b><small>JANELAS</small></div><div><b>${players.length}</b><small>PARTICIPANTES</small></div></div></section>
-    <section class="panel"><div class="section-heading"><h3>CRIAR / EDITAR JANELA</h3><span class="chip">HUD</span></div>
-      <form id="window-form" class="form">
-        <input type="hidden" id="window-id" />
-        <label>TÍTULO<input id="title" maxlength="90" placeholder="Ex.: Nova missão do sistema" required /></label>
-        <div class="two"><label>CATEGORIA<select id="category"><option>MISSÃO</option><option>INFORMAÇÃO</option><option>ALERTA</option><option>STATUS</option><option>EVENTO</option></select></label><label>DIFICULDADE<input id="difficulty" maxlength="24" placeholder="Ex.: C / Nível 5" /></label></div>
-        <label>CONTEÚDO<textarea id="body" maxlength="5000" rows="6" spellcheck="true" placeholder="Escreva o conteúdo que os jogadores verão..." required></textarea></label>
-        <div class="two"><label>PRAZO<input id="deadline" maxlength="50" placeholder="Ex.: 12 dias" /></label><label>TEMA<select id="theme"><option value="blue">Azul</option><option value="red">Vermelho</option><option value="green">Verde</option><option value="purple">Roxo</option><option value="gold">Dourado</option></select></label></div>
-        <div class="checks"><label class="check"><input type="checkbox" id="closable" checked /> Permitir fechar pela HUD</label><label class="check"><input type="checkbox" id="pinned" /> Fixar na tela</label></div>
-        <label>DESTINATÁRIOS<select id="recipient-mode"><option value="all">Todos os participantes</option><option value="selected">Selecionar participantes</option></select></label>
-        <div id="recipient-list" class="recipient-list">${playerOptions}</div><p class="hint security-note">A seleção individual nesta versão controla a exibição na HUD, mas não é confidencial: os metadados da sala são compartilhados com os participantes. Não envie segredos por esse recurso.</p>
-        <button class="primary" type="submit">SALVAR E PUBLICAR NA HUD <span>↗</span></button>
-        <button class="secondary" type="button" id="reset-form">LIMPAR FORMULÁRIO</button>
-      </form>
-    </section>
-    <section class="panel"><div class="section-heading"><h3>NOTIFICAÇÃO RÁPIDA</h3><span class="chip">TEMPO REAL</span></div><form id="notice-form" class="form"><label>TÍTULO<input id="notice-title" maxlength="70" placeholder="Ex.: ALERTA DO SISTEMA" required /></label><label>MENSAGEM<textarea id="notice-message" maxlength="500" rows="2" spellcheck="true" placeholder="Mensagem curta..." required></textarea></label><div class="two"><label>TIPO<select id="notice-kind"><option value="MISSION">Nova missão</option><option value="WARNING">Alerta</option><option value="REWARD">Recompensa</option><option value="INFO">Informação</option></select></label><label>DURAÇÃO<select id="notice-duration"><option value="4000">4 segundos</option><option value="7000" selected>7 segundos</option><option value="12000">12 segundos</option></select></label></div><button class="primary" type="submit">ENVIAR NOTIFICAÇÃO</button></form></section>
-    <section class="panel"><div class="section-heading"><h3>JANELAS PUBLICADAS</h3><span class="chip">${state.windows.length}/30</span></div><div class="window-list">${windowRows}</div></section>
-    <footer> SISTEMA · OWLBEAR RODEO · V2.0.4 </footer>
-  </main>`);
+    <section class="panel welcome"><div class="status-line"><i></i> CONEXÃO COM A SALA ATIVA</div><h2>Central do Sistema</h2><p>Gerencie a interface holográfica, fichas de personagem e progressão da campanha.</p><div class="stats"><div><b>${state.windows.length}</b><small>JANELAS</small></div><div><b>${players.length}</b><small>PARTICIPANTES</small></div><div><b>${state.missions.length}</b><small>MISSÕES</small></div><div><b>${state.characterSheets.length}</b><small>FICHAS</small></div></div></section>
+    <section class="panel"><div class="section-heading"><h3>CRIAR / EDITAR JANELA</h3><span class="chip">ENVIO IMEDIATO</span></div><p class="hint">Publicar envia a janela em tempo real para a HUD e também salva na sala para continuar disponível.</p>
+      <form id="window-form" class="form"><input type="hidden" id="window-id"/><label>TÍTULO<input id="title" maxlength="90" placeholder="Ex.: Nova missão do sistema" required/></label><div class="two"><label>CATEGORIA<select id="category"><option>MISSÃO</option><option>INFORMAÇÃO</option><option>ALERTA</option><option>STATUS</option><option>EVENTO</option><option>CONQUISTA</option><option>CONDIÇÃO</option><option>RECOMPENSA</option></select></label><label>DIFICULDADE / RANK<input id="difficulty" maxlength="24" placeholder="Ex.: C / Nível 5 / Rank A"/></label></div><label>CONTEÚDO<textarea id="body" maxlength="5000" rows="6" placeholder="Escreva o conteúdo..." required></textarea></label><div class="two"><label>PRAZO<input id="deadline" maxlength="50" placeholder="Ex.: 12 dias"/></label><label>TEMA<select id="theme"><option value="blue">Azul</option><option value="red">Vermelho</option><option value="green">Verde</option><option value="purple">Roxo</option><option value="gold">Dourado</option></select></label></div><div class="checks"><label class="check"><input type="checkbox" id="closable" checked/> Permitir fechar pela HUD</label><label class="check"><input type="checkbox" id="pinned"/> Fixar na tela</label><label class="check"><input type="checkbox" id="minimized"/> Iniciar minimizada</label></div><label>DESTINATÁRIOS<select id="recipient-mode"><option value="all">Todos os participantes</option><option value="selected">Selecionar participantes</option></select></label><div id="recipient-list" class="recipient-list">${recipientOptions}</div><p class="hint security-note">A seleção individual filtra a HUD, mas não é confidencial: os metadados da sala são compartilhados.</p><button class="primary" type="submit">ENVIAR JANELA PARA A HUD ↗</button><button class="secondary" type="button" id="reset-form">LIMPAR FORMULÁRIO</button></form></section>
+    <section class="panel"><div class="section-heading"><h3>NOTIFICAÇÃO RÁPIDA</h3><span class="chip">TEMPO REAL</span></div><form id="notice-form" class="form"><label>TÍTULO<input id="notice-title" maxlength="70" required/></label><label>MENSAGEM<textarea id="notice-message" maxlength="500" rows="2" required></textarea></label><div class="two"><label>TIPO<select id="notice-kind"><option value="MISSION">Nova missão</option><option value="WARNING">Alerta</option><option value="REWARD">Recompensa</option><option value="INFO">Informação</option></select></label><label>DURAÇÃO<select id="notice-duration"><option value="4000">4 segundos</option><option value="7000" selected>7 segundos</option><option value="12000">12 segundos</option></select></label></div><button class="primary" type="submit">ENVIAR NOTIFICAÇÃO</button></form></section>
+    <section class="panel"><div class="section-heading"><h3>FICHA DE PERSONAGEM</h3><span class="chip">ATRIBUTOS / RECURSOS</span></div><form id="sheet-form" class="form"><label>PARTICIPANTE<select id="sheet-player" required>${playerOptions}</select></label><label>NOME DO PERSONAGEM<input id="character-name" maxlength="70" placeholder="Nome do personagem" required/></label><div class="two"><label>NÍVEL<input id="sheet-level" type="number" min="1" value="1" required/></label><label>PROFICIÊNCIA (automática)<input id="sheet-prof" value="+2" readonly/></label></div><div class="three"><label>OCUPAÇÃO 1<input id="occupation1" maxlength="40"/></label><label>OCUPAÇÃO 2<input id="occupation2" maxlength="40"/></label><label>OCUPAÇÃO 3<input id="occupation3" maxlength="40"/></label></div><h4>ATRIBUTOS</h4><div class="three">${field("for","FORÇA")}${field("des","DESTREZA")}${field("con","CONSTITUIÇÃO")}${field("int","INTELIGÊNCIA")}${field("sab","SABEDORIA")}${field("car","CARISMA")}</div><h4>RECURSOS E DEFESAS</h4><div class="three"><label>PV ATUAL<input id="hp" type="number" value="0"/></label><label>PV MÁXIMO<input id="hp-max" type="number" value="0"/></label><label>PE ATUAL<input id="pe" type="number" value="0"/></label><label>PE MÁXIMO<input id="pe-max" type="number" value="0"/></label><label>MANA ATUAL<input id="mana" type="number" value="0"/></label><label>MANA MÁXIMA<input id="mana-max" type="number" value="0"/></label><label>ESQUIVA PASSIVA<input id="passive-dodge" type="number" value="0"/></label><label>REDUÇÃO DE DANO<input id="damage-reduction" type="number" value="0"/></label></div><h4>PERÍCIAS — BÔNUS TOTAL</h4><p class="hint">Atributos vinculados: FOR, DES, INT, SAB e CAR conforme sua ficha. Informe o bônus final de cada perícia; proficiência e especialização continuam sob controle da ficha original.</p><div class="skill-grid">${skillFields}</div><button class="primary" type="submit">SALVAR FICHA E ENVIAR STATUS</button></form></section>
+    <section class="panel"><div class="section-heading"><h3>MISSÕES</h3><span class="chip">OBJETIVOS / RECOMPENSAS</span></div><form id="mission-form" class="form"><label>TÍTULO<input id="mission-title" maxlength="90" required/></label><label>DESCRIÇÃO<textarea id="mission-description" maxlength="1600" rows="3" required></textarea></label><div class="two"><label>DIFICULDADE / RANK<input id="mission-difficulty" maxlength="30" placeholder="Rank C"/></label><label>PRAZO<input id="mission-deadline" maxlength="50" placeholder="3 dias"/></label></div><label>OBJETIVOS (um por linha)<textarea id="mission-objectives" rows="3" placeholder="Derrotar o guardião&#10;Encontrar a relíquia"></textarea></label><label>RECOMPENSAS<textarea id="mission-rewards" rows="2" placeholder="Experiência, moedas, itens..."></textarea></label><label>DESTINATÁRIOS<select id="mission-recipients"><option value="all">Todos</option><option value="selected">Participantes selecionados acima</option></select></label><button class="primary" type="submit">CRIAR E PUBLICAR MISSÃO</button></form><div class="window-list">${missionRows}</div></section>
+    <section class="panel"><div class="section-heading"><h3>CONQUISTAS</h3><span class="chip">RECOMPENSAS</span></div><form id="achievement-form" class="form"><label>NOME<input id="achievement-title" maxlength="70" required/></label><label>DESCRIÇÃO<textarea id="achievement-description" maxlength="500" rows="2" required></textarea></label><label>RECOMPENSA<input id="achievement-reward" maxlength="200"/></label><button class="primary" type="submit">CONCEDER CONQUISTA</button></form><div class="window-list">${achievements}</div></section>
+    <section class="panel"><div class="section-heading"><h3>CONDIÇÕES / EFEITOS</h3><span class="chip">ESTADOS</span></div><form id="condition-form" class="form"><label>CONDIÇÃO<input id="condition-name" maxlength="60" placeholder="Envenenado, queimando, fortalecido..." required/></label><label>EFEITO / DESCRIÇÃO<textarea id="condition-description" maxlength="500" rows="2" required></textarea></label><label>DURAÇÃO<input id="condition-duration" maxlength="50" placeholder="2 rodadas / até descanso"/></label><label>APLICAR A<select id="condition-player" required>${playerOptions}</select></label><button class="primary" type="submit">APLICAR CONDIÇÃO</button></form><div class="window-list">${conditions}</div></section>
+    <section class="panel"><div class="section-heading"><h3>INVENTÁRIO / ITENS</h3><span class="chip">DISTRIBUIR ITEM</span></div><form id="inventory-form" class="form"><label>PARTICIPANTE<select id="inventory-player" required>${playerOptions}</select></label><label>NOME DO ITEM<input id="inventory-name" maxlength="80" required/></label><div class="two"><label>QUANTIDADE<input id="inventory-quantity" type="number" min="1" value="1" required/></label><label>DETALHES<input id="inventory-description" maxlength="300" placeholder="Raridade, efeito, observação..."/></label></div><button class="primary" type="submit">ENTREGAR ITEM E NOTIFICAR</button></form><div class="window-list">${inventoryRows}</div></section>
+    <section class="panel"><div class="section-heading"><h3>HISTÓRICO DO SISTEMA</h3><span class="chip">ÚLTIMOS EVENTOS</span></div><div class="window-list">${history}</div></section>
+    <section class="panel"><div class="section-heading"><h3>JANELAS PUBLICADAS</h3><span class="chip">${state.windows.length}/30</span></div><div class="window-list">${windowRows}</div></section><footer>SISTEMA · OWLBEAR RODEO · V2.1.0</footer></main>`);
   bindEvents();
 }
-
 function bindEvents(): void {
-  const recipientMode = document.querySelector<HTMLSelectElement>("#recipient-mode")!;
-  const recipientList = document.querySelector<HTMLDivElement>("#recipient-list")!;
+  const recipientMode = document.querySelector<HTMLSelectElement>("#recipient-mode")!; const recipientList = document.querySelector<HTMLDivElement>("#recipient-list")!;
   recipientMode.addEventListener("change", () => recipientList.classList.toggle("hidden", recipientMode.value !== "selected"));
   recipientList.classList.toggle("hidden", recipientMode.value !== "selected");
-  recipientList.querySelectorAll<HTMLInputElement>("input[type=checkbox]").forEach((input) => input.addEventListener("change", () => input.checked ? selectedRecipients.add(input.value) : selectedRecipients.delete(input.value)));
-  document.querySelector<HTMLFormElement>("#window-form")!.addEventListener("submit", (event) => { event.preventDefault(); void saveWindow(); });
+  recipientList.querySelectorAll<HTMLInputElement>("input[type=checkbox]").forEach(input => input.addEventListener("change", () => input.checked ? selectedRecipients.add(input.value) : selectedRecipients.delete(input.value)));
+  document.querySelector<HTMLFormElement>("#window-form")!.addEventListener("submit", e => { e.preventDefault(); void saveWindow(); });
   document.querySelector<HTMLButtonElement>("#reset-form")!.addEventListener("click", resetForm);
-  document.querySelector<HTMLFormElement>("#notice-form")!.addEventListener("submit", (event) => { event.preventDefault(); void sendNotice(); });
-  document.querySelectorAll<HTMLButtonElement>("[data-delete]").forEach((button) => button.addEventListener("click", () => void deleteWindow(button.dataset.delete!)));
-  document.querySelectorAll<HTMLButtonElement>("[data-edit]").forEach((button) => button.addEventListener("click", () => editWindow(button.dataset.edit!)));
+  document.querySelector<HTMLFormElement>("#notice-form")!.addEventListener("submit", e => { e.preventDefault(); void sendNotice(); });
+  document.querySelector<HTMLFormElement>("#sheet-form")!.addEventListener("submit", e => { e.preventDefault(); void saveSheet(); });
+  document.querySelector<HTMLSelectElement>("#sheet-player")!.addEventListener("change", () => loadSheet());
+  loadSheet();
+  document.querySelector<HTMLFormElement>("#mission-form")!.addEventListener("submit", e => { e.preventDefault(); void createMission(); });
+  document.querySelector<HTMLFormElement>("#achievement-form")!.addEventListener("submit", e => { e.preventDefault(); void createAchievement(); });
+  document.querySelector<HTMLFormElement>("#condition-form")!.addEventListener("submit", e => { e.preventDefault(); void createCondition(); });
+  document.querySelector<HTMLInputElement>("#sheet-level")!.addEventListener("input", e => { const level = Math.max(1, Number((e.target as HTMLInputElement).value) || 1); document.querySelector<HTMLInputElement>("#sheet-prof")!.value = `+${proficiencyForLevel(level)}`; });
+  document.querySelectorAll<HTMLButtonElement>("[data-delete]").forEach(b => b.addEventListener("click", () => void deleteWindow(b.dataset.delete!)));
+  document.querySelectorAll<HTMLButtonElement>("[data-edit]").forEach(b => b.addEventListener("click", () => editWindow(b.dataset.edit!)));
+  document.querySelectorAll<HTMLButtonElement>("[data-mission-status]").forEach(b => b.addEventListener("click", () => void cycleMission(b.dataset.missionStatus!)));
+  document.querySelectorAll<HTMLButtonElement>("[data-mission-delete]").forEach(b => b.addEventListener("click", () => void deleteModuleWindow("mission", b.dataset.missionDelete!)));
+  document.querySelectorAll<HTMLButtonElement>("[data-achievement-delete]").forEach(b => b.addEventListener("click", () => void deleteModuleWindow("achievement", b.dataset.achievementDelete!)));
+  document.querySelectorAll<HTMLButtonElement>("[data-condition-delete]").forEach(b => b.addEventListener("click", () => void deleteModuleWindow("condition", b.dataset.conditionDelete!)));
+  document.querySelectorAll<HTMLButtonElement>("[data-inventory-delete]").forEach(b => b.addEventListener("click", () => void removeInventoryItem(b.dataset.inventoryDelete!)));
+  document.querySelector<HTMLFormElement>("#inventory-form")!.addEventListener("submit", e => { e.preventDefault(); void giveInventoryItem(); });
 }
-
-function resetForm(): void {
-  (document.querySelector<HTMLFormElement>("#window-form")!).reset();
-  (document.querySelector<HTMLInputElement>("#window-id")!).value = "";
-  selectedRecipients.clear();
-  const recipientList = document.querySelector<HTMLDivElement>("#recipient-list")!;
-  recipientList.querySelectorAll<HTMLInputElement>("input").forEach((input) => input.checked = false);
-}
-
+function resetForm(): void { document.querySelector<HTMLFormElement>("#window-form")!.reset(); document.querySelector<HTMLInputElement>("#window-id")!.value = ""; selectedRecipients.clear(); document.querySelectorAll<HTMLInputElement>("#recipient-list input").forEach(i => i.checked = false); }
 function editWindow(windowId: string): void {
-  const w = state.windows.find((item) => item.id === windowId);
-  if (!w) return;
+  const w = state.windows.find(x => x.id === windowId); if (!w) return;
   (document.querySelector<HTMLInputElement>("#window-id")!).value = w.id;
   (document.querySelector<HTMLInputElement>("#title")!).value = w.title;
   (document.querySelector<HTMLSelectElement>("#category")!).value = w.category;
@@ -84,80 +81,93 @@ function editWindow(windowId: string): void {
   (document.querySelector<HTMLSelectElement>("#theme")!).value = w.theme;
   (document.querySelector<HTMLInputElement>("#closable")!).checked = w.closable;
   (document.querySelector<HTMLInputElement>("#pinned")!).checked = w.pinned;
+  (document.querySelector<HTMLInputElement>("#minimized")!).checked = w.minimizedByDefault;
   (document.querySelector<HTMLSelectElement>("#recipient-mode")!).value = w.recipients;
   selectedRecipients = new Set(w.recipientIds);
-  document.querySelectorAll<HTMLInputElement>("#recipient-list input").forEach((input) => input.checked = selectedRecipients.has(input.value));
+  document.querySelectorAll<HTMLInputElement>("#recipient-list input").forEach(i => i.checked = selectedRecipients.has(i.value));
   document.querySelector<HTMLDivElement>("#recipient-list")!.classList.toggle("hidden", w.recipients !== "selected");
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
-
+async function persist(historyMessage: string): Promise<void> {
+  state.history.push({ id: id(), kind: "SISTEMA", title: historyMessage, message: historyMessage, createdAt: Date.now() });
+  await writeRoomState(state); render();
+}
+async function mutate(fn: () => Promise<void>): Promise<void> { try { await fn(); } catch (e) { toast(e instanceof Error ? e.message : "Falha ao atualizar", true); } }
+async function sendBroadcast(message: SystemBroadcast): Promise<void> { await OBR.broadcast.sendMessage(BROADCAST_CHANNEL, message, { destination: "ALL" }); }
+async function publishWindow(item: SystemWindow): Promise<void> { await sendBroadcast({ type: "WINDOW_UPSERT", window: item }); }
 async function saveWindow(): Promise<void> {
   try {
     const existingId = (document.querySelector<HTMLInputElement>("#window-id")!).value;
-    const current = state.windows.find((w) => w.id === existingId);
+    const current = state.windows.find(w => w.id === existingId);
     const recipients = (document.querySelector<HTMLSelectElement>("#recipient-mode")!).value as "all" | "selected";
     if (recipients === "selected" && selectedRecipients.size === 0) throw new Error("Selecione ao menos um participante.");
-    const item: SystemWindow = {
-      id: existingId || id(), title: (document.querySelector<HTMLInputElement>("#title")!).value.trim(),
-      category: (document.querySelector<HTMLSelectElement>("#category")!).value as WindowCategory,
-      body: (document.querySelector<HTMLTextAreaElement>("#body")!).value,
-      theme: (document.querySelector<HTMLSelectElement>("#theme")!).value as WindowTheme,
-      difficulty: (document.querySelector<HTMLInputElement>("#difficulty")!).value.trim(), deadline: (document.querySelector<HTMLInputElement>("#deadline")!).value.trim(),
-      recipients, recipientIds: recipients === "selected" ? [...selectedRecipients] : [], createdAt: current?.createdAt ?? Date.now(),
-      closable: (document.querySelector<HTMLInputElement>("#closable")!).checked, minimizedByDefault: false, pinned: (document.querySelector<HTMLInputElement>("#pinned")!).checked,
-    };
-    if (!item.title.trim() || !item.body.trim()) throw new Error("Preencha o título e o conteúdo.");
-    const next = current ? state.windows.map((w) => w.id === existingId ? item : w) : [item, ...state.windows];
-    await writeRoomState({ ...state, windows: next });
-    state = await readRoomState(); resetForm(); render(); toast("Janela publicada na HUD.");
-  } catch (error) { toast(error instanceof Error ? error.message : "Não foi possível salvar.", true); }
+    const item: SystemWindow = { id: existingId || id(), title: (document.querySelector<HTMLInputElement>("#title")!).value.trim(), category: (document.querySelector<HTMLSelectElement>("#category")!).value as WindowCategory, body: (document.querySelector<HTMLTextAreaElement>("#body")!).value, difficulty: (document.querySelector<HTMLInputElement>("#difficulty")!).value.trim(), deadline: (document.querySelector<HTMLInputElement>("#deadline")!).value.trim(), theme: (document.querySelector<HTMLSelectElement>("#theme")!).value as WindowTheme, recipients, recipientIds: recipients === "all" ? [] : [...selectedRecipients], createdAt: current?.createdAt ?? Date.now(), closable: (document.querySelector<HTMLInputElement>("#closable")!).checked, minimizedByDefault: (document.querySelector<HTMLInputElement>("#minimized")!).checked, pinned: (document.querySelector<HTMLInputElement>("#pinned")!).checked };
+    if (!item.title || !item.body.trim()) throw new Error("Preencha o título e o conteúdo.");
+    state.windows = current ? state.windows.map(w => w.id === item.id ? item : w) : [...state.windows, item];
+    state.history.push({ id: id(), kind: "JANELA", title: item.title, message: "Janela publicada na HUD", createdAt: Date.now() });
+    await writeRoomState(state); await publishWindow(item); resetForm(); render(); toast("Janela enviada imediatamente para a HUD e salva na sala.");
+  } catch (e) { toast(e instanceof Error ? e.message : "Falha ao publicar janela", true); }
 }
-
 async function deleteWindow(windowId: string): Promise<void> {
-  if (!confirm("Excluir esta janela para todos os destinatários?")) return;
-  try { await writeRoomState({ ...state, windows: state.windows.filter((w) => w.id !== windowId) }); state = await readRoomState(); render(); }
-  catch (error) { toast(error instanceof Error ? error.message : "Falha ao excluir.", true); }
+  try { state.windows = state.windows.filter(w => w.id !== windowId); state.history.push({ id: id(), kind: "JANELA", title: "Janela removida", message: windowId, createdAt: Date.now() }); await writeRoomState(state); await sendBroadcast({ type: "WINDOW_DELETE", windowId }); render(); toast("Janela excluída."); }
+  catch (e) { toast(e instanceof Error ? e.message : "Falha ao excluir", true); }
 }
-
 async function sendNotice(): Promise<void> {
+  try { const notice: SystemNotice = { id: id(), title: (document.querySelector<HTMLInputElement>("#notice-title")!).value.trim(), message: (document.querySelector<HTMLTextAreaElement>("#notice-message")!).value, kind: (document.querySelector<HTMLSelectElement>("#notice-kind")!).value as SystemNotice["kind"], duration: Number((document.querySelector<HTMLSelectElement>("#notice-duration")!).value), createdAt: Date.now() }; if (!notice.title || !notice.message.trim()) throw new Error("Preencha o título e a mensagem."); await sendBroadcast({ type: "NOTICE", notice }); state.history.push({ id: id(), kind: "NOTIFICAÇÃO", title: notice.title, message: notice.message, createdAt: Date.now() }); await writeRoomState(state); (document.querySelector<HTMLFormElement>("#notice-form")!).reset(); toast("Notificação enviada."); }
+  catch (e) { toast(e instanceof Error ? e.message : "Falha ao enviar", true); }
+}
+async function saveSheet(): Promise<void> {
   try {
-    const notice: SystemNotice = { id: id(), title: (document.querySelector<HTMLInputElement>("#notice-title")!).value.trim(), message: (document.querySelector<HTMLTextAreaElement>("#notice-message")!).value, kind: (document.querySelector<HTMLSelectElement>("#notice-kind")!).value as SystemNotice["kind"], duration: Number((document.querySelector<HTMLSelectElement>("#notice-duration")!).value), createdAt: Date.now() };
-    if (!notice.title.trim() || !notice.message.trim()) throw new Error("Preencha o título e a mensagem.");
-    await OBR.broadcast.sendMessage(BROADCAST_CHANNEL, notice, { destination: "ALL" });
-    (document.querySelector<HTMLFormElement>("#notice-form")!).reset(); toast("Notificação enviada.");
-  } catch (error) { toast(error instanceof Error ? error.message : "Falha ao enviar notificação.", true); }
+    const playerId = (document.querySelector<HTMLSelectElement>("#sheet-player")!).value;
+    const level = Math.max(1, Number((document.querySelector<HTMLInputElement>("#sheet-level")!).value) || 1);
+    const attributes = {} as Record<AbilityKey, number>;
+    document.querySelectorAll<HTMLInputElement>("[data-attribute]").forEach(input => attributes[input.dataset.attribute as AbilityKey] = Number(input.value) || 0);
+    const skills: Partial<Record<SkillName, number>> = {};
+    document.querySelectorAll<HTMLInputElement>("[data-skill]").forEach(input => skills[input.dataset.skill as SkillName] = Number(input.value) || 0);
+    const sheet: CharacterSheet = { playerId, characterName: (document.querySelector<HTMLInputElement>("#character-name")!).value.trim(), level, occupation1: (document.querySelector<HTMLInputElement>("#occupation1")!).value.trim(), occupation2: (document.querySelector<HTMLInputElement>("#occupation2")!).value.trim(), occupation3: (document.querySelector<HTMLInputElement>("#occupation3")!).value.trim(), attributes, hp: Number((document.querySelector<HTMLInputElement>("#hp")!).value) || 0, hpMax: Number((document.querySelector<HTMLInputElement>("#hp-max")!).value) || 0, pe: Number((document.querySelector<HTMLInputElement>("#pe")!).value) || 0, peMax: Number((document.querySelector<HTMLInputElement>("#pe-max")!).value) || 0, mana: Number((document.querySelector<HTMLInputElement>("#mana")!).value) || 0, manaMax: Number((document.querySelector<HTMLInputElement>("#mana-max")!).value) || 0, passiveDodge: Number((document.querySelector<HTMLInputElement>("#passive-dodge")!).value) || 0, damageReduction: Number((document.querySelector<HTMLInputElement>("#damage-reduction")!).value) || 0, skills, updatedAt: Date.now() };
+    if (!sheet.characterName) throw new Error("Informe o nome do personagem.");
+    state.characterSheets = state.characterSheets.filter(s => s.playerId !== playerId).concat(sheet);
+    const skillText = Object.entries(skills).filter(([,v]) => v !== 0).map(([k,v]) => `${k}: ${v >= 0 ? "+" : ""}${v}`).join("\n") || "Sem bônus de perícia cadastrados.";
+    const body = `PERSONAGEM: ${sheet.characterName}\nNÍVEL: ${level} · PROFICIÊNCIA: +${proficiencyForLevel(level)}\nOCUPAÇÕES: ${[sheet.occupation1,sheet.occupation2,sheet.occupation3].filter(Boolean).join(" / ") || "Não definidas"}\n\nATRIBUTOS\nFOR ${attributes.for} · DES ${attributes.des} · CON ${attributes.con}\nINT ${attributes.int} · SAB ${attributes.sab} · CAR ${attributes.car}\n\nRECURSOS\nPV ${sheet.hp}/${sheet.hpMax} · PE ${sheet.pe}/${sheet.peMax} · MANA ${sheet.mana}/${sheet.manaMax}\nESQUIVA PASSIVA ${sheet.passiveDodge} · REDUÇÃO DE DANO ${sheet.damageReduction}\n\nPERÍCIAS\n${skillText}`;
+    const w: SystemWindow = { id: `sheet-${playerId}`, title: `FICHA — ${sheet.characterName}`, category: "STATUS", body, theme: "blue", difficulty: `Nível ${level}`, deadline: "", recipients: "selected", recipientIds: [playerId], createdAt: Date.now(), closable: true, minimizedByDefault: false, pinned: true };
+    state.windows = state.windows.filter(x => x.id !== w.id).concat(w);
+    state.history.push({ id: id(), kind: "FICHA", title: sheet.characterName, message: `Ficha atualizada · nível ${level}`, createdAt: Date.now() });
+    await writeRoomState(state); await publishWindow(w); render(); toast("Ficha salva e enviada ao participante.");
+  } catch (e) { toast(e instanceof Error ? e.message : "Falha ao salvar ficha", true); }
 }
-
-function toast(message: string, error = false): void {
-  let node = document.querySelector<HTMLDivElement>("#toast");
-  if (!node) { node = document.createElement("div"); node.id = "toast"; document.body.append(node); }
-  node.textContent = message; node.className = error ? "toast error" : "toast visible";
-  window.setTimeout(() => node?.classList.remove("visible", "error"), 3500);
+async function createMission(): Promise<void> {
+  try {
+    const recipients = (document.querySelector<HTMLSelectElement>("#mission-recipients")!).value as "all" | "selected";
+    if (recipients === "selected" && selectedRecipients.size === 0) throw new Error("Selecione participantes na seção de janela antes de usar seleção individual.");
+    const m: SystemMission = { id: id(), title: (document.querySelector<HTMLInputElement>("#mission-title")!).value.trim(), description: (document.querySelector<HTMLTextAreaElement>("#mission-description")!).value.trim(), difficulty: (document.querySelector<HTMLInputElement>("#mission-difficulty")!).value.trim(), deadline: (document.querySelector<HTMLInputElement>("#mission-deadline")!).value.trim(), objectives: (document.querySelector<HTMLTextAreaElement>("#mission-objectives")!).value.split("\n").map(x => x.trim()).filter(Boolean), rewards: (document.querySelector<HTMLTextAreaElement>("#mission-rewards")!).value.trim(), status: "DISPONÍVEL", recipients, recipientIds: recipients === "all" ? [] : [...selectedRecipients], createdAt: Date.now() };
+    if (!m.title || !m.description) throw new Error("Preencha título e descrição da missão."); state.missions.push(m);
+    const body = `${m.description}\n\nOBJETIVOS\n${m.objectives.map((x,i) => `${i+1}. ${x}`).join("\n") || "Sem objetivos detalhados."}\n\nRECOMPENSAS\n${m.rewards || "A definir"}`;
+    const w: SystemWindow = { id: `mission-${m.id}`, title: m.title, category: "MISSÃO", body, theme: "gold", difficulty: m.difficulty, deadline: m.deadline, recipients: m.recipients, recipientIds: m.recipientIds, createdAt: Date.now(), closable: true, minimizedByDefault: false, pinned: true };
+    state.windows = state.windows.filter(x => x.id !== w.id).concat(w); state.history.push({ id: id(), kind: "MISSÃO", title: m.title, message: "Nova missão publicada", createdAt: Date.now() });
+    await writeRoomState(state); await publishWindow(w); (document.querySelector<HTMLFormElement>("#mission-form")!).reset(); render(); toast("Missão publicada na HUD.");
+  } catch (e) { toast(e instanceof Error ? e.message : "Falha ao criar missão", true); }
 }
-
+async function createAchievement(): Promise<void> {
+  try { const a: SystemAchievement = { id: id(), title: (document.querySelector<HTMLInputElement>("#achievement-title")!).value.trim(), description: (document.querySelector<HTMLTextAreaElement>("#achievement-description")!).value.trim(), reward: (document.querySelector<HTMLInputElement>("#achievement-reward")!).value.trim(), recipientIds: [...selectedRecipients], createdAt: Date.now() }; if (!a.title || !a.description) throw new Error("Preencha nome e descrição."); state.achievements.push(a); const w: SystemWindow = { id: `achievement-${a.id}`, title: `CONQUISTA DESBLOQUEADA: ${a.title}`, category: "CONQUISTA", body: `${a.description}\n\nRECOMPENSA: ${a.reward || "Nenhuma recompensa definida."}`, theme: "gold", difficulty: "CONQUISTA", deadline: "", recipients: a.recipientIds.length ? "selected" : "all", recipientIds: a.recipientIds, createdAt: Date.now(), closable: true, minimizedByDefault: false, pinned: false }; state.windows.push(w); state.history.push({ id: id(), kind: "CONQUISTA", title: a.title, message: "Conquista concedida", createdAt: Date.now() }); await writeRoomState(state); await publishWindow(w); render(); toast("Conquista concedida."); }
+  catch (e) { toast(e instanceof Error ? e.message : "Falha ao conceder conquista", true); }
+}
+async function createCondition(): Promise<void> {
+  try { const playerId = (document.querySelector<HTMLSelectElement>("#condition-player")!).value; const c: SystemCondition = { id: id(), name: (document.querySelector<HTMLInputElement>("#condition-name")!).value.trim(), description: (document.querySelector<HTMLTextAreaElement>("#condition-description")!).value.trim(), duration: (document.querySelector<HTMLInputElement>("#condition-duration")!).value.trim(), recipientIds: [playerId], createdAt: Date.now() }; if (!c.name || !c.description) throw new Error("Preencha condição e efeito."); state.conditions.push(c); const player = players.find(p => p.id === playerId); const w: SystemWindow = { id: `condition-${c.id}`, title: `CONDIÇÃO: ${c.name}`, category: "CONDIÇÃO", body: `${c.description}\n\nDURAÇÃO: ${c.duration || "Até ser removida"}`, theme: "red", difficulty: "EFEITO DE STATUS", deadline: c.duration, recipients: "selected", recipientIds: [playerId], createdAt: Date.now(), closable: true, minimizedByDefault: false, pinned: true }; state.windows.push(w); state.history.push({ id: id(), kind: "CONDIÇÃO", title: c.name, message: `Aplicada a ${player?.name || "participante"}`, createdAt: Date.now() }); await writeRoomState(state); await publishWindow(w); render(); toast("Condição aplicada e enviada."); }
+  catch (e) { toast(e instanceof Error ? e.message : "Falha ao aplicar condição", true); }
+}
+async function giveInventoryItem(): Promise<void> { try { const playerId = (document.querySelector<HTMLSelectElement>("#inventory-player")!).value; const item: InventoryItem = { id: id(), playerId, name: (document.querySelector<HTMLInputElement>("#inventory-name")!).value.trim(), quantity: Math.max(1, Number((document.querySelector<HTMLInputElement>("#inventory-quantity")!).value) || 1), description: (document.querySelector<HTMLInputElement>("#inventory-description")!).value.trim(), createdAt: Date.now() }; if (!item.name) throw new Error("Informe o nome do item."); state.inventory.push(item); const w: SystemWindow = { id: `item-${item.id}`, title: `ITEM ADQUIRIDO: ${item.name}`, category: "RECOMPENSA", body: `Quantidade: ${item.quantity}\n${item.description || "Item adicionado ao inventário."}`, theme: "gold", difficulty: "INVENTÁRIO", deadline: "", recipients: "selected", recipientIds: [playerId], createdAt: Date.now(), closable: true, minimizedByDefault: false, pinned: false }; state.windows.push(w); state.history.push({ id: id(), kind: "INVENTÁRIO", title: item.name, message: `Quantidade ${item.quantity} entregue`, createdAt: Date.now() }); await writeRoomState(state); await publishWindow(w); (document.querySelector<HTMLFormElement>("#inventory-form")!).reset(); render(); toast("Item entregue e participante notificado."); } catch (e) { toast(e instanceof Error ? e.message : "Falha ao entregar item", true); } }
+async function removeInventoryItem(itemId: string): Promise<void> { await mutate(async () => { const item = state.inventory.find(x => x.id === itemId); state.inventory = state.inventory.filter(x => x.id !== itemId); if (item) { const windowId = `item-${item.id}`; state.windows = state.windows.filter(w => w.id !== windowId); await writeRoomState(state); await sendBroadcast({ type: "WINDOW_DELETE", windowId }); } await persist("Item removido do inventário"); }); }
+async function cycleMission(missionId: string): Promise<void> { await mutate(async () => { const m = state.missions.find(x => x.id === missionId); if (!m) return; const order: SystemMission["status"][] = ["DISPONÍVEL", "EM ANDAMENTO", "CONCLUÍDA", "FALHOU"]; m.status = order[(order.indexOf(m.status) + 1) % order.length]; const w = state.windows.find(x => x.id === `mission-${m.id}`); if (w) { w.body = `${m.description}\n\nSTATUS: ${m.status}\n\nOBJETIVOS\n${m.objectives.map((x,i) => `${i+1}. ${x}`).join("\n") || "Sem objetivos detalhados."}\n\nRECOMPENSAS\n${m.rewards || "A definir"}`; await writeRoomState(state); await publishWindow(w); state.history.push({ id: id(), kind: "MISSÃO", title: m.title, message: `Status alterado para ${m.status}`, createdAt: Date.now() }); await writeRoomState(state); render(); } else await persist(`Missão ${m.title}: ${m.status}`); }); }
+async function deleteModuleWindow(kind: "mission" | "achievement" | "condition", moduleId: string): Promise<void> { await mutate(async () => { const windowId = `${kind}-${moduleId}`; state.windows = state.windows.filter(w => w.id !== windowId); if (kind === "mission") state.missions = state.missions.filter(x => x.id !== moduleId); if (kind === "achievement") state.achievements = state.achievements.filter(x => x.id !== moduleId); if (kind === "condition") state.conditions = state.conditions.filter(x => x.id !== moduleId); await writeRoomState(state); await sendBroadcast({ type: "WINDOW_DELETE", windowId }); state.history.push({ id: id(), kind: "SISTEMA", title: "Registro removido", message: windowId, createdAt: Date.now() }); await writeRoomState(state); render(); }); }
+function loadSheet(): void { const playerId = document.querySelector<HTMLSelectElement>("#sheet-player")?.value; const sheet = state.characterSheets.find(x => x.playerId === playerId); if (!sheet) return; (document.querySelector<HTMLInputElement>("#character-name")!).value = sheet.characterName; (document.querySelector<HTMLInputElement>("#sheet-level")!).value = String(sheet.level); (document.querySelector<HTMLInputElement>("#sheet-prof")!).value = `+${proficiencyForLevel(sheet.level)}`; (document.querySelector<HTMLInputElement>("#occupation1")!).value = sheet.occupation1; (document.querySelector<HTMLInputElement>("#occupation2")!).value = sheet.occupation2; (document.querySelector<HTMLInputElement>("#occupation3")!).value = sheet.occupation3; for (const [key,value] of Object.entries(sheet.attributes)) { const input = document.querySelector<HTMLInputElement>(`[data-attribute="${key}"]`); if (input) input.value = String(value); } for (const [key,value] of Object.entries(sheet.skills)) { const input = document.querySelector<HTMLInputElement>(`[data-skill="${key}"]`); if (input) input.value = String(value); } for (const [selector,value] of [["#hp",sheet.hp],["#hp-max",sheet.hpMax],["#pe",sheet.pe],["#pe-max",sheet.peMax],["#mana",sheet.mana],["#mana-max",sheet.manaMax],["#passive-dodge",sheet.passiveDodge],["#damage-reduction",sheet.damageReduction]] as const) (document.querySelector<HTMLInputElement>(selector)!).value = String(value); }
+function toast(message: string, error = false): void { let node = document.querySelector<HTMLDivElement>("#toast"); if (!node) { node = document.createElement("div"); node.id = "toast"; document.body.append(node); } node.textContent = message; node.className = error ? "toast error" : "toast visible"; window.setTimeout(() => node?.classList.remove("visible", "error"), 3500); }
 async function loadPlayers(): Promise<void> {
-  const [list, selfId, selfName, selfRole] = await Promise.all([
-    OBR.party.getPlayers(),
-    OBR.player.getId(),
-    OBR.player.getName(),
-    OBR.player.getRole(),
-  ]);
-  const others = list.map((p) => {
-    const storedName = (p.metadata as Record<string, unknown> | undefined)?.[PLAYER_NAME_KEY];
-    return {
-      id: p.id,
-      name: typeof storedName === "string" && storedName.trim() ? storedName.trim() : "Sincronizando nome…",
-      role: p.role,
-    };
-  });
-  players = [{ id: selfId, name: selfName.trim() || "Mestre", role: selfRole }, ...others];
+  const [list, selfId, selfName, selfRole] = await Promise.all([OBR.party.getPlayers(), OBR.player.getId(), OBR.player.getName(), OBR.player.getRole()]);
+  const others = list.map((p: { id: string; role: string; metadata?: Record<string, unknown> }) => { const storedName = (p.metadata as Record<string, unknown> | undefined)?.[PLAYER_NAME_KEY]; return { id: p.id, name: typeof storedName === "string" && storedName.trim() ? storedName.trim() : "Sincronizando nome…", role: p.role }; });
+  players = [{ id: selfId, name: selfName.trim() || "Mestre", role: selfRole }, ...others.filter((p: { id: string; name: string; role: string }) => p.id !== selfId)];
 }
-
 async function initialize(): Promise<void> {
-  isGM = (await OBR.player.getRole()) === "GM";
-  state = await readRoomState();
-  if (isGM) { await loadPlayers(); render(); OBR.party.onChange(() => { void loadPlayers().then(render).catch((error) => console.error("Sistema: falha ao atualizar participantes", error)); }); OBR.room.onMetadataChange((metadata) => { const next = metadata[`${"com.projetosistema.owlbear"}/room-state`] as RoomState | undefined; if (next?.schemaVersion === 1) { state = next; render(); } }); }
-  else renderLocked();
+  isGM = (await OBR.player.getRole()) === "GM"; state = await readRoomState();
+  if (isGM) { await loadPlayers(); render(); OBR.party.onChange(() => void loadPlayers().then(render).catch(e => console.error("Sistema: falha ao atualizar participantes", e))); OBR.room.onMetadataChange((metadata: Record<string, unknown>) => { const next = metadata[`${"com.projetosistema.owlbear"}/room-state`] as RoomState | undefined; if (next?.windows) { state = { ...state, ...next }; render(); } }); } else renderLocked();
 }
-
-OBR.onReady(() => { void initialize().catch((error) => { console.error(error); app.innerHTML = `<main><section class="panel"><h2>Não foi possível iniciar o Sistema</h2><p>${escapeHtml(error instanceof Error ? error.message : "Erro desconhecido")}</p></section></main>`; }); });
+OBR.onReady(() => { void initialize().catch(error => { console.error(error); app.innerHTML = `<main><section class="panel"><h2>Não foi possível iniciar o Sistema</h2><p>${escapeHtml(error instanceof Error ? error.message : "Erro desconhecido")}</p></section></main>`; }); });

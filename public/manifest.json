@@ -1,8 +1,8 @@
 {
   "name": "Sistema",
-  "version": "2.0.4",
+  "version": "2.1.0",
   "manifest_version": 1,
-  "description": "HUD holográfica interativa, janelas e notificações para suas sessões de RPG.",
+  "description": "Sistema hologr\u00e1fico para Owlbear Rodeo: janelas em tempo real, fichas, miss\u00f5es, condi\u00e7\u00f5es, conquistas e notifica\u00e7\u00f5es.",
   "author": "Projeto Sistema",
   "icon": "/icon.svg",
   "background_url": "/background.html",

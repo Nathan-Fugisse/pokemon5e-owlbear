@@ -1,83 +1,43 @@
-# Sistema — Owlbear Rodeo 2.0.4
+# Sistema — Owlbear Rodeo 2.1.0
 
-Extensão reconstruída seguindo a arquitetura do projeto RPG Boss Bar 1.10.2: Owlbear Extension Manifest v1, TypeScript, Vite, SDK oficial e publicação na Vercel.
+Extensão holográfica para administração de informações de campanha pelo mestre e exibição na HUD dos participantes.
 
-## Estrutura
+## Funcionalidades
 
-- `public/manifest.json`: Manifest v1 servido na raiz do domínio.
-- `background.html` + `src/background.ts`: abre a HUD flutuante automaticamente para cada cliente que carregou a extensão.
-- `index.html` + `src/admin/main.ts`: painel do mestre.
-- `hud.html` + `src/hud/main.ts`: camada holográfica sobre a sala.
-- `src/shared/`: tipos, namespace e leitura/escrita de metadados.
-- `api/health.ts`: endpoint simples para verificar o backend Vercel.
-- `vercel.json`: build e saída estática `dist/`.
+- Central do mestre para criar, editar e excluir janelas holográficas.
+- Publicação de janela por broadcast em tempo real, além de persistência nos metadados da sala.
+- Notificações rápidas por broadcast, com duração configurável.
+- Destinatários: todos ou participantes selecionados (filtro de exibição, não é privacidade).
+- Ficha de personagem: nome, nível, três ocupações, FOR/DES/CON/INT/SAB/CAR, PV, PE, Mana, Esquiva Passiva, Redução de Dano e bônus das 18 perícias, exibindo o atributo vinculado de cada uma.
+- Proficiência automática: níveis 1–10 = +2; 11–20 = +3; 21–30 = +4; 31–100 = +5.
+- Missões com descrição, objetivos, dificuldade, prazo, recompensas e status.
+- Conquistas com descrição e recompensa.
+- Condições/efeitos direcionados a um participante.
+- Inventário básico: entrega de itens, quantidade, detalhes e notificação individual.
+- Histórico dos principais eventos administrativos.
+- HUD com janelas arrastáveis, minimizáveis e fecháveis quando permitido.
+- Migração automática dos metadados da versão 2.0.x para o esquema 2.1.0.
 
-## Requisitos
+## Desenvolvimento
 
-- Node.js 20.19+ (ou 22.12+).
-- Conta no GitHub e Vercel.
-- Uma sala Owlbear Rodeo com a extensão habilitada.
-
-## Desenvolvimento local
+Requisitos: Node.js 20.19+ ou 22.12+.
 
 ```bash
 npm install
-npm run dev
-```
-
-O Vite disponibiliza o Manifest em `http://localhost:5173/manifest.json`. Adicione esse endereço como extensão de desenvolvimento no Owlbear Rodeo.
-
-## Compilação e validação
-
-```bash
 npm run check
 npm run build
 npm run preview
 ```
 
-O resultado é gerado em `dist/`. Confirme que `dist/manifest.json`, `dist/background.html`, `dist/index.html` e `dist/hud.html` existem.
+A saída é gerada em `dist/`. Publique `dist` na Vercel e cadastre `/manifest.json` no Owlbear Rodeo.
 
-## Publicação na Vercel
+## Observações importantes
 
-1. Envie a pasta do projeto para um repositório GitHub.
-2. Importe o repositório na Vercel.
-3. Use `npm run build` como Build Command e `dist` como Output Directory (o `vercel.json` já define esses valores).
-4. Depois do deploy, abra `https://SEU-DOMINIO/manifest.json` e confirme que o JSON está acessível.
-5. Adicione exatamente essa URL como extensão no Owlbear Rodeo.
-
-O endpoint `https://SEU-DOMINIO/api/health` deve retornar o estado da API (versão 2.0.4).
-
-## Funcionalidades incluídas
-
-- Painel de mestre com verificação de papel GM.
-- Criação, edição e exclusão de janelas.
-- Categorias, cinco temas de cor, dificuldade e prazo.
-- Destinatários: todos ou seleção de jogadores conectados.
-- HUD flutuante aberta automaticamente pelo background, com opção manual para reabrir.
-- Janelas holográficas interativas: arrastar, minimizar e fechar quando permitido. As áreas transparentes permanecem click-through para preservar a interação com o tabuleiro.
-- Notificações rápidas por Broadcast API.
-- Sincronização das janelas por metadados da sala.
-- Endpoint de saúde da implantação Vercel.
-
-## Limitações de privacidade e persistência
-
-**A seleção individual desta versão NÃO é privada.** O estado das janelas é salvo em metadados compartilhados da sala. O filtro de destinatários controla apenas a renderização na HUD; participantes tecnicamente podem inspecionar os metadados. Não use para pistas secretas, mensagens confidenciais ou dados pessoais.
-
-A API Vercel desta versão é apenas um endpoint de saúde. Entrega privada real requer autenticação verificável dos participantes e um banco de dados (por exemplo, Neon) com autorização por sala/jogador. Isso não foi simulado nem declarado como pronto.
-
-Os metadados de sala são limitados; o app limita o estado a 30 janelas e 12 KB serializados para evitar ultrapassar o limite com facilidade. Notificações broadcast são efêmeras e não ficam no histórico.
-
-## Observações técnicas
-
-- Manifest v1: `action.popover` é uma string (`"/"`), não um objeto.
-- Os caminhos do Manifest e dos recursos usam caminhos absolutos a partir da raiz do domínio, apropriados para deploy na Vercel.
-- A HUD usa `OBR.modal.open` em tela cheia, com eventos habilitados no iframe e `pointer-events` controlado por elemento: somente as janelas capturam interação; áreas transparentes continuam permitindo cliques no tabuleiro.
-- Cada participante publica o nome do perfil em metadados próprios; o painel do mestre usa esses nomes para identificar os participantes conectados.
-- A HUD não é um recurso secreto: como overlay de interface, os jogadores podem interagir com suas janelas; fechar e minimizar afetam apenas a visualização local, sem alterar os dados compartilhados.
-
-## Próximas etapas recomendadas
-
-1. Testar o overlay em uma sala real com mestre e pelo menos dois jogadores.
-2. Adicionar grupos nomeados e modelos reutilizáveis.
-3. Implementar autenticação e entrega privada com banco de dados antes de oferecer mensagens secretas.
-4. Adicionar histórico de notificações e controle de HUD por jogador.
+- As janelas publicadas são enviadas imediatamente por broadcast e também salvas nos metadados para persistência e sincronização.
+- A ficha é atualmente administrada pelo mestre e enviada ao jogador correspondente como uma janela de STATUS. Ela não substitui nem edita automaticamente o arquivo externo da ficha.
+- Os bônus de perícia são informados pelo mestre como bônus totais; a extensão registra o vínculo de cada perícia ao atributo, mas não recalcula a ficha original.
+- Missões, conquistas e condições geram janelas holográficas e ficam registradas no estado da sala. O status de missão é controlado na Central.
+- O histórico armazena os últimos 80 eventos.
+- A seleção individual não é privada: metadados de sala podem ser inspecionados pelos participantes. Não use para segredos ou dados confidenciais.
+- O limite seguro de estado foi aumentado para 24 KB; se a sala exceder esse limite, a extensão informa o erro em vez de truncar silenciosamente.
+- A extensão ainda precisa ser validada em uma sala real do Owlbear Rodeo com mestre e jogadores.

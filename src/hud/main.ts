@@ -1,12 +1,12 @@
 import OBR from "@owlbear-rodeo/sdk";
 import { readRoomState } from "../shared/room";
-import { BROADCAST_CHANNEL, ROOM_KEY, type RoomState, type SystemNotice, type SystemWindow } from "../shared/types";
+import { BROADCAST_CHANNEL, ROOM_KEY, type RoomState, type SystemNotice, type SystemWindow, type SystemBroadcast } from "../shared/types";
 import "./style.css";
 
 const root = document.querySelector<HTMLDivElement>("#hud-root")!;
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" } as Record<string, string>)[char]);
 let currentPlayerId = "";
-let latestState: RoomState = { schemaVersion: 1, windows: [], updatedAt: 0 };
+let latestState: RoomState = { schemaVersion: 2, windows: [], characterSheets: [], missions: [], achievements: [], conditions: [], inventory: [], history: [], updatedAt: 0 };
 const closedWindows = new Set<string>();
 const minimizedWindows = new Set<string>();
 const windowPositions = new Map<string, { x: number; y: number }>();
@@ -121,9 +121,9 @@ OBR.onReady(() => {
     latestState = await readRoomState();
     render(latestState);
 
-    OBR.room.onMetadataChange((metadata) => {
+    OBR.room.onMetadataChange((metadata: Record<string, unknown>) => {
       const next = metadata[ROOM_KEY] as RoomState | undefined;
-      if (next?.schemaVersion === 1 && Array.isArray(next.windows)) {
+      if (next && Array.isArray(next.windows)) {
         const activeIds = new Set(next.windows.map((item) => item.id));
         for (const id of closedWindows) if (!activeIds.has(id)) closedWindows.delete(id);
         for (const id of minimizedWindows) if (!activeIds.has(id)) minimizedWindows.delete(id);
@@ -132,10 +132,28 @@ OBR.onReady(() => {
       }
     });
 
-    OBR.broadcast.onMessage(BROADCAST_CHANNEL, (event) => {
-      const notice = event.data as SystemNotice;
-      if (!notice || typeof notice.title !== "string" || typeof notice.message !== "string" || typeof notice.duration !== "number") return;
-      renderNotice(notice);
+    OBR.broadcast.onMessage(BROADCAST_CHANNEL, (event: { data: unknown }) => {
+      const message = event.data as SystemBroadcast | SystemNotice;
+      // Compatibilidade com notificações rápidas emitidas pelas versões 2.0.x.
+      if (message && "type" in message) {
+        if (message.type === "NOTICE") { renderNotice(message.notice); return; }
+        if (message.type === "WINDOW_UPSERT") {
+          const item = message.window;
+          if (!item || typeof item.id !== "string" || typeof item.title !== "string") return;
+          const exists = latestState.windows.some(w => w.id === item.id);
+          latestState = { ...latestState, windows: exists ? latestState.windows.map(w => w.id === item.id ? item : w) : [...latestState.windows, item] };
+          closedWindows.delete(item.id); minimizedWindows.delete(item.id); windowVersions.set(item.id, JSON.stringify(item));
+          render(latestState); return;
+        }
+        if (message.type === "WINDOW_DELETE") {
+          latestState = { ...latestState, windows: latestState.windows.filter(w => w.id !== message.windowId) };
+          closedWindows.delete(message.windowId); minimizedWindows.delete(message.windowId); windowVersions.delete(message.windowId);
+          render(latestState); return;
+        }
+      }
+      const legacyNotice = message as SystemNotice;
+      if (!legacyNotice || typeof legacyNotice.title !== "string" || typeof legacyNotice.message !== "string" || typeof legacyNotice.duration !== "number") return;
+      renderNotice(legacyNotice);
     });
   })().catch((error) => console.error("Sistema HUD:", error));
 });
