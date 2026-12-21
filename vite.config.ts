@@ -1,20 +1,15 @@
 import { defineConfig } from "vite";
-import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-
-const __dirname = fileURLToPath(new URL(".", import.meta.url));
 
 export default defineConfig({
-  preview: {
-    host: "0.0.0.0",
-    allowedHosts: true,
+  server: {
+    cors: { origin: ["https://www.owlbear.rodeo", "https://owlbear.rodeo"] },
   },
   build: {
-    target: "es2020",
     rollupOptions: {
       input: {
-        main: resolve(__dirname, "index.html"),
-        window: resolve(__dirname, "window.html"),
+        main: "index.html",
+        background: "background.html",
+        hud: "hud.html",
       },
     },
   },

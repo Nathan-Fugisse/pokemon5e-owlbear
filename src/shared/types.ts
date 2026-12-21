@@ -15,7 +15,7 @@ export interface SystemWindow {
   createdAt: number; closable: boolean; minimizedByDefault: boolean; pinned: boolean;
 }
 export interface CharacterSheet {
-  playerId: string; characterName: string; level: number; occupation1: string; occupation2: string; occupation3: string;
+  playerId: string; characterName: string; level: number; experience?: number; experienceToNext?: number; attributePoints?: number; className?: string; titles?: string[]; occupation1: string; occupation2: string; occupation3: string;
   attributes: Record<AbilityKey, number>;
   hp: number; hpMax: number; pe: number; peMax: number; mana: number; manaMax: number;
   passiveDodge: number; damageReduction: number; skills: Partial<Record<SkillName, number>>;

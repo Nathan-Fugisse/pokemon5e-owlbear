@@ -1,20 +1,19 @@
 {
-  "name": "sistema-rpg-owlbear",
-  "version": "1.0.0",
+  "name": "sistema-owlbear",
   "private": true,
+  "version": "2.2.0",
   "type": "module",
-  "description": "Sistema de RPG estilo anime/manhwa para Owlbear Rodeo: fichas, missões, janelas holográficas e progressão sincronizados.",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "check": "tsc --noEmit"
   },
   "dependencies": {
     "@owlbear-rodeo/sdk": "^3.1.0"
   },
   "devDependencies": {
-    "@types/node": "^20.19.43",
-    "typescript": "^5.6.3",
-    "vite": "^6.0.7"
+    "typescript": "~6.0.2",
+    "vite": "^8.2.2"
   }
 }

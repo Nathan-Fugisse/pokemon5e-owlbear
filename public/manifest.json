@@ -1,15 +1,16 @@
 {
-  "name": "Sistema RPG",
-  "version": "1.0.0",
+  "name": "Sistema",
+  "version": "2.2.0",
   "manifest_version": 1,
-  "description": "Sistema de RPG estilo anime/manhwa: fichas, missões, janelas holográficas e progressão sincronizados.",
+  "description": "Sistema RPG holográfico com fichas, progressão, missões e inventário para Owlbear Rodeo.",
+  "author": "Projeto Sistema",
   "icon": "/icon.svg",
-  "author": "Sistema RPG",
+  "background_url": "/background.html",
   "action": {
-    "title": "Sistema RPG",
+    "title": "Sistema",
     "icon": "/icon.svg",
     "popover": "/",
-    "width": 980,
-    "height": 720
+    "width": 520,
+    "height": 760
   }
 }
