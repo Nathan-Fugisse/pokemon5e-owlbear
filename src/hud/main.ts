@@ -59,7 +59,7 @@ function render(state: RoomState): void {
   const activeIds = new Set(state.windows.map(item => item.id));
   for (const [id, timer] of windowTimers) if (!activeIds.has(id)) { window.clearTimeout(timer); windowTimers.delete(id); }
   const cards = state.windows.filter(visibleToPlayer).filter(item => !closedWindowIds.has(item.id)).map((item, index) => `
-    <article class="system-window theme-${escapeHtml(item.theme)} ${item.pinned ? "is-pinned" : ""}" data-window="${escapeHtml(item.id)}" style="right:26px;top:${26 + index * 18}px">
+    <article class="system-window theme-${escapeHtml(item.theme)} ${item.pinned ? "is-pinned" : ""}" data-window="${escapeHtml(item.id)}" style="right:26px;top:${26 + index * 18}px;${/^#[0-9a-fA-F]{6}$/.test(item.customColor || "") ? `--glow:${item.customColor};--panel-a:color-mix(in srgb, ${item.customColor} 82%, #071426);--panel-b:color-mix(in srgb, ${item.customColor} 58%, #020914);--shine:color-mix(in srgb, ${item.customColor} 24%, transparent);` : ""}">
       <div class="window-frame">
         <div class="window-topline"></div>
         <header class="window-header">

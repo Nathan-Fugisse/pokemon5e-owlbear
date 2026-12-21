@@ -9,7 +9,7 @@ export type RecipientMode = "all" | "selected";
 export type AbilityKey = "for" | "des" | "con" | "int" | "sab" | "car";
 
 export interface SystemWindow {
-  id: string; title: string; category: WindowCategory; body: string; theme: WindowTheme;
+  id: string; title: string; category: WindowCategory; body: string; theme: WindowTheme; customColor?: string;
   difficulty: string; deadline: string; recipients: RecipientMode; recipientIds: string[];
   createdAt: number; durationSeconds?: number; closable: boolean; minimizedByDefault: boolean; pinned: boolean;
 }
