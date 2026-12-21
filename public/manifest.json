@@ -3,7 +3,7 @@
   "version": "2.3.3",
   "manifest_version": 1,
   "description": "Sistema RPG hologr\u00e1fico com fichas, progress\u00e3o, miss\u00f5es e invent\u00e1rio para Owlbear Rodeo.",
-  "author": "Nathan Fugisse",
+  "author": "Nathan-Fugisse",
   "icon": "/icon.svg",
   "background_url": "/background.html",
   "action": {

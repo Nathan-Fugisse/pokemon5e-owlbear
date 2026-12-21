@@ -83,6 +83,17 @@ function render(state: RoomState): void {
     root.prepend(stack);
   }
   stack.innerHTML = cards;
+  let statusToggle = root.querySelector<HTMLButtonElement>("#player-status-toggle");
+  if (!statusToggle) {
+    statusToggle = document.createElement("button"); statusToggle.id = "player-status-toggle"; statusToggle.type = "button";
+    statusToggle.textContent = "STATUS"; statusToggle.setAttribute("aria-label", "Abrir meu status"); root.append(statusToggle);
+    statusToggle.addEventListener("click", () => { const panel = root.querySelector<HTMLElement>("#player-status-panel"); if (panel) panel.hidden = !panel.hidden; });
+  }
+  let statusPanel = root.querySelector<HTMLElement>("#player-status-panel");
+  if (!statusPanel) { statusPanel = document.createElement("section"); statusPanel.id = "player-status-panel"; statusPanel.hidden = true; root.append(statusPanel); }
+  const sheet = state.characterSheets.find(item => item.playerId === currentPlayerId);
+  statusPanel.innerHTML = sheet ? `<header><strong>MEU STATUS</strong><button type="button" id="close-player-status" aria-label="Fechar">×</button></header><h2>${escapeHtml(sheet.characterName)}</h2><p>NÍVEL ${sheet.level} · ${escapeHtml(sheet.className || "Sem classe")}</p><div class="status-grid"><span>PV <b>${sheet.hp}/${sheet.hpMax}</b></span><span>PE <b>${sheet.pe}/${sheet.peMax}</b></span><span>MANA <b>${sheet.mana}/${sheet.manaMax}</b></span><span>EXP <b>${sheet.experience ?? 0}</b></span><span>ESQUIVA <b>${sheet.passiveDodge}</b></span><span>RED. DANO <b>${sheet.damageReduction}</b></span></div><h3>ATRIBUTOS</h3><div class="status-grid">${([['FOR','for'],['DES','des'],['CON','con'],['INT','int'],['SAB','sab'],['CAR','car']] as const).map(([label,key]) => `<span>${label} <b>${sheet.attributes[key]}</b></span>`).join("")}</div><p class="status-occupations">OCUPAÇÕES: ${[sheet.occupation1,sheet.occupation2,sheet.occupation3].filter(Boolean).map(escapeHtml).join(" · ") || "Não definidas"}</p>` : `<header><strong>MEU STATUS</strong><button type="button" id="close-player-status" aria-label="Fechar">×</button></header><p>Seu mestre ainda não cadastrou sua ficha.</p>`;
+  statusPanel.querySelector<HTMLButtonElement>("#close-player-status")?.addEventListener("click", () => { statusPanel!.hidden = true; });
 }
 
 // Delegação no elemento raiz: continua funcionando após cada atualização do HUD.
