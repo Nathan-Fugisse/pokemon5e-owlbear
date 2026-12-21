@@ -42,3 +42,9 @@ html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; background:
   transition: background .15s ease, box-shadow .15s ease, border-color .15s ease;
 }
 .window-close:hover, .window-close:focus-visible { background: #a92342; border-color: #ffd1da; box-shadow: 0 0 12px #ff557788; outline: none; }
+
+/* Área de interação explícita para o botão fechar no iframe do HUD. */
+.system-window .window-header,
+.system-window .window-close { pointer-events: auto !important; }
+.system-window .window-header { position: relative; z-index: 5; }
+.system-window .window-close { position: relative; z-index: 6; touch-action: manipulation; }

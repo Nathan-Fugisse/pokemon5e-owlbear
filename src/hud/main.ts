@@ -63,18 +63,22 @@ function render(state: RoomState): void {
     root.prepend(stack);
   }
   stack.innerHTML = cards;
-  stack.querySelectorAll<HTMLButtonElement>("[data-close-window]").forEach(button => {
-    button.addEventListener("click", event => {
-      event.preventDefault();
-      event.stopPropagation();
-      const id = button.dataset.closeWindow;
-      if (!id) return;
-      closedWindowIds.add(id);
-      saveClosedWindows();
-      render(latestState);
-    });
-  });
 }
+
+// Delegação no elemento raiz: continua funcionando após cada atualização do HUD.
+root.addEventListener("click", event => {
+  const target = event.target;
+  if (!(target instanceof Element)) return;
+  const button = target.closest<HTMLButtonElement>("[data-close-window]");
+  if (!button) return;
+  event.preventDefault();
+  event.stopPropagation();
+  const id = button.dataset.closeWindow;
+  if (!id) return;
+  closedWindowIds.add(id);
+  saveClosedWindows();
+  button.closest<HTMLElement>("[data-window]")?.remove();
+}, true);
 
 OBR.onReady(() => {
   void (async () => {
