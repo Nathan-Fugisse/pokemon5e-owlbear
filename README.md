@@ -1,43 +1,66 @@
-# Sistema — Owlbear Rodeo 2.1.0
+# Sistema RPG para Owlbear Rodeo
 
-Extensão holográfica para administração de informações de campanha pelo mestre e exibição na HUD dos participantes.
+Extensão em português para gerenciar progressão e informações de campanha com uma interface holográfica inspirada em RPGs de fantasia/anime. Feita em TypeScript, Vite e Owlbear Rodeo SDK 3.1.
+
+**Versão:** 1.0.0  
+**Manifesto:** `public/manifest.json` (copiado para `dist/manifest.json` no build)  
+**Licença:** não definida.
 
 ## Funcionalidades
 
-- Central do mestre para criar, editar e excluir janelas holográficas.
-- Publicação de janela por broadcast em tempo real, além de persistência nos metadados da sala.
-- Notificações rápidas por broadcast, com duração configurável.
-- Destinatários: todos ou participantes selecionados (filtro de exibição, não é privacidade).
-- Ficha de personagem: nome, nível, três ocupações, FOR/DES/CON/INT/SAB/CAR, PV, PE, Mana, Esquiva Passiva, Redução de Dano e bônus das 18 perícias, exibindo o atributo vinculado de cada uma.
-- Proficiência automática: níveis 1–10 = +2; 11–20 = +3; 21–30 = +4; 31–100 = +5.
-- Missões com descrição, objetivos, dificuldade, prazo, recompensas e status.
-- Conquistas com descrição e recompensa.
-- Condições/efeitos direcionados a um participante.
-- Inventário básico: entrega de itens, quantidade, detalhes e notificação individual.
-- Histórico dos principais eventos administrativos.
-- HUD com janelas arrastáveis, minimizáveis e fecháveis quando permitido.
-- Migração automática dos metadados da versão 2.0.x para o esquema 2.1.0.
+- Interface adaptada ao papel de Mestre ou jogador: Central do Mestre e HUD individual.
+- Fichas com atributos FOR, DES, CON, INT, SAB e CAR; recursos PV, PE e Mana; ocupações, perícias D&D 5e, nível, XP, proficiência, esquiva e redução de dano.
+- Gerenciamento de personagens, missões, janelas/notificações, itens, classes/habilidades, conquistas, crafting, pedidos e histórico pela Central do Mestre.
+- HUD do jogador com status, missões, habilidades, inventário, conquistas, janelas e registro.
+- Popovers de janelas holográficas, sincronização via metadados da sala/jogador e mensagens broadcast para comunicação rápida.
+- Progressão de XP padrão baseada na tabela enviada: XP total para subir do nível atual N ao próximo = 100 × N². O nível máximo é 100; a curva pode ser personalizada pelo Mestre, com valores crescentes.
 
-## Desenvolvimento
+## Requisitos
 
-Requisitos: Node.js 20.19+ ou 22.12+.
+- Node.js 20 ou superior e npm.
+- Uma sala do Owlbear Rodeo e permissão de Mestre para administrar os dados compartilhados.
+
+## Desenvolvimento e build
 
 ```bash
 npm install
-npm run check
+npm run dev
+```
+
+Para gerar os arquivos de produção:
+
+```bash
 npm run build
+```
+
+O TypeScript é verificado (`tsc --noEmit`) antes do bundle Vite. O resultado publicável é `dist/`; não edite arquivos em `dist` manualmente. Para testar localmente o bundle:
+
+```bash
 npm run preview
 ```
 
-A saída é gerada em `dist/`. Publique `dist` na Vercel e cadastre `/manifest.json` no Owlbear Rodeo.
+## Publicação na Vercel
 
-## Observações importantes
+Importe o repositório na Vercel usando a raiz do projeto. Configure:
 
-- As janelas publicadas são enviadas imediatamente por broadcast e também salvas nos metadados para persistência e sincronização.
-- A ficha é atualmente administrada pelo mestre e enviada ao jogador correspondente como uma janela de STATUS. Ela não substitui nem edita automaticamente o arquivo externo da ficha.
-- Os bônus de perícia são informados pelo mestre como bônus totais; a extensão registra o vínculo de cada perícia ao atributo, mas não recalcula a ficha original.
-- Missões, conquistas e condições geram janelas holográficas e ficam registradas no estado da sala. O status de missão é controlado na Central.
-- O histórico armazena os últimos 80 eventos.
-- A seleção individual não é privada: metadados de sala podem ser inspecionados pelos participantes. Não use para segredos ou dados confidenciais.
-- O limite seguro de estado foi aumentado para 24 KB; se a sala exceder esse limite, a extensão informa o erro em vez de truncar silenciosamente.
-- A extensão ainda precisa ser validada em uma sala real do Owlbear Rodeo com mestre e jogadores.
+- **Build command:** `npm run build`
+- **Output directory:** `dist`
+- **Install command:** `npm install`
+
+Após o deploy, confirme que `https://SEU-DOMINIO/manifest.json` abre um JSON válido e que o ícone `https://SEU-DOMINIO/icon.svg` carrega. No Owlbear Rodeo, adicione a extensão usando a URL pública do manifesto. `vercel.json` define cache longo para assets versionados e revalidação para o manifesto.
+
+## Arquitetura
+
+- `src/obr.ts`: wrapper pequeno das APIs do SDK.
+- `src/store.ts`: estado, persistência/sincronização, comandos e processamento de pedidos.
+- `src/hud.ts` e `src/gm.ts`: interface do jogador e ferramentas do Mestre.
+- `src/window.ts`: janela holográfica isolada em popover.
+- `src/config.ts`, `src/types.ts`, `src/util.ts`: regras, tipos e utilitários.
+- `src/styles.css`: identidade visual e estilos responsivos.
+- `public/manifest.json`: metadados da extensão.
+
+Os dados da campanha usam o namespace `com.sistema-rpg/metadata`; a sincronização combina metadados suportados pelo OBR com broadcast. A extensão limita o tamanho usado dos metadados de sala para manter margem em relação ao limite da plataforma. Dados privados da ficha são armazenados nos metadados do jogador; os dados compartilhados da campanha são escritos pelo Mestre.
+
+## Testes e validação
+
+`npm run build` valida tipos e gera o bundle. A integração real com as permissões, sincronização entre clientes, comportamento dos popovers e o carregamento do manifesto deve ser validada em uma sala Owlbear Rodeo após publicar o build; não é simulada pelo build local.
