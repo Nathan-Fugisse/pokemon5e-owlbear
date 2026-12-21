@@ -7,7 +7,6 @@ export type WindowCategory = "MISSÃO" | "INFORMAÇÃO" | "ALERTA" | "STATUS" | 
 export type WindowTheme = "blue" | "red" | "green" | "purple" | "gold";
 export type RecipientMode = "all" | "selected";
 export type AbilityKey = "for" | "des" | "con" | "int" | "sab" | "car";
-export type SkillName = "Acrobacia" | "Adestrar Animais" | "Arcanismo" | "Atletismo" | "Atuação" | "Enganação" | "Furtividade" | "História" | "Intimidação" | "Intuição" | "Investigação" | "Medicina" | "Natureza" | "Percepção" | "Persuasão" | "Prestidigitação" | "Religião" | "Sobrevivência";
 
 export interface SystemWindow {
   id: string; title: string; category: WindowCategory; body: string; theme: WindowTheme;
@@ -18,7 +17,7 @@ export interface CharacterSheet {
   playerId: string; characterName: string; level: number; experience?: number; experienceToNext?: number; attributePoints?: number; className?: string; titles?: string[]; occupation1: string; occupation2: string; occupation3: string;
   attributes: Record<AbilityKey, number>;
   hp: number; hpMax: number; pe: number; peMax: number; mana: number; manaMax: number;
-  passiveDodge: number; damageReduction: number; skills: Partial<Record<SkillName, number>>;
+  passiveDodge: number; damageReduction: number;
   updatedAt: number;
 }
 export interface SystemMission {
@@ -38,12 +37,6 @@ export interface RoomState {
 export interface SystemNotice { id: string; title: string; message: string; kind: "MISSION" | "WARNING" | "REWARD" | "INFO"; duration: number; createdAt: number; }
 export type SystemBroadcast = { type: "WINDOW_UPSERT"; window: SystemWindow } | { type: "WINDOW_DELETE"; windowId: string } | { type: "NOTICE"; notice: SystemNotice };
 export const EMPTY_STATE: RoomState = { schemaVersion: 2, windows: [], characterSheets: [], missions: [], achievements: [], conditions: [], inventory: [], history: [], updatedAt: Date.now() };
-export const SKILL_ABILITIES: Record<SkillName, AbilityKey> = {
-  "Atletismo":"for", "Acrobacia":"des", "Furtividade":"des", "Prestidigitação":"des",
-  "Arcanismo":"int", "História":"int", "Investigação":"int", "Natureza":"int", "Religião":"int",
-  "Adestrar Animais":"sab", "Intuição":"sab", "Medicina":"sab", "Percepção":"sab", "Sobrevivência":"sab",
-  "Atuação":"car", "Enganação":"car", "Intimidação":"car", "Persuasão":"car"
-};
 export function proficiencyForLevel(level: number): number {
   if (level <= 10) return 2; if (level <= 20) return 3; if (level <= 30) return 4; return 5;
 }
