@@ -6,6 +6,18 @@ import "./style.css";
 const root = document.querySelector<HTMLDivElement>("#hud-root")!;
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" } as Record<string, string>)[char]);
 let currentPlayerId = "";
+let closedWindowIds = new Set<string>();
+const closedStorageKey = () => `sistema-owlbear:closed-windows:${currentPlayerId}`;
+function loadClosedWindows(): void {
+  try {
+    const saved = JSON.parse(localStorage.getItem(closedStorageKey()) || "[]");
+    closedWindowIds = new Set(Array.isArray(saved) ? saved.filter((id): id is string => typeof id === "string") : []);
+  } catch { closedWindowIds = new Set(); }
+}
+function saveClosedWindows(): void {
+  try { localStorage.setItem(closedStorageKey(), JSON.stringify([...closedWindowIds])); }
+  catch (error) { console.warn("Não foi possível salvar as abas fechadas:", error); }
+}
 let latestState: RoomState = { schemaVersion: 2, windows: [], characterSheets: [], missions: [], achievements: [], conditions: [], inventory: [], history: [], updatedAt: 0 };
 
 function visibleToPlayer(item: SystemWindow): boolean {
@@ -26,11 +38,14 @@ function renderNotice(notice: SystemNotice): void {
 
 function render(state: RoomState): void {
   latestState = state;
-  const cards = state.windows.filter(visibleToPlayer).map((item, index) => `
+  const cards = state.windows.filter(visibleToPlayer).filter(item => !closedWindowIds.has(item.id)).map((item, index) => `
     <article class="system-window theme-${escapeHtml(item.theme)} ${item.pinned ? "is-pinned" : ""}" data-window="${escapeHtml(item.id)}" style="right:26px;top:${26 + index * 18}px">
       <div class="window-frame">
         <div class="window-topline"></div>
-        <header class="window-header"><span class="window-kicker">◈ SYSTEM INTERFACE</span></header>
+        <header class="window-header">
+          <span class="window-kicker">◈ SYSTEM INTERFACE</span>
+          <button class="window-close" type="button" data-close-window="${escapeHtml(item.id)}" aria-label="Fechar janela" title="Fechar">×</button>
+        </header>
         <div class="window-content">
           <div class="window-category">${escapeHtml(item.category)}</div>
           <h2>${escapeHtml(item.title)}</h2>
@@ -48,11 +63,23 @@ function render(state: RoomState): void {
     root.prepend(stack);
   }
   stack.innerHTML = cards;
+  stack.querySelectorAll<HTMLButtonElement>("[data-close-window]").forEach(button => {
+    button.addEventListener("click", event => {
+      event.preventDefault();
+      event.stopPropagation();
+      const id = button.dataset.closeWindow;
+      if (!id) return;
+      closedWindowIds.add(id);
+      saveClosedWindows();
+      render(latestState);
+    });
+  });
 }
 
 OBR.onReady(() => {
   void (async () => {
     currentPlayerId = await OBR.player.getId();
+    loadClosedWindows();
     latestState = await readRoomState();
     render(latestState);
 
