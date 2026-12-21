@@ -57,7 +57,8 @@ function bindEvents(): void {
   document.querySelector<HTMLFormElement>("#sheet-form")!.addEventListener("submit", e => { e.preventDefault(); void saveSheet(); });
   document.querySelector<HTMLSelectElement>("#sheet-player")!.addEventListener("change", () => loadSheet());
   loadSheet();
-  document.querySelector<HTMLFormElement>("#progress-form")!.addEventListener("submit", e => { e.preventDefault(); void grantProgress(); });\n  document.querySelector<HTMLFormElement>("#mission-form")!.addEventListener("submit", e => { e.preventDefault(); void createMission(); });
+  document.querySelector<HTMLFormElement>("#progress-form")!.addEventListener("submit", e => { e.preventDefault(); void grantProgress(); });
+  document.querySelector<HTMLFormElement>("#mission-form")!.addEventListener("submit", e => { e.preventDefault(); void createMission(); });
   document.querySelector<HTMLFormElement>("#achievement-form")!.addEventListener("submit", e => { e.preventDefault(); void createAchievement(); });
   document.querySelector<HTMLFormElement>("#condition-form")!.addEventListener("submit", e => { e.preventDefault(); void createCondition(); });
   document.querySelector<HTMLInputElement>("#sheet-level")!.addEventListener("input", e => { const level = Math.max(1, Number((e.target as HTMLInputElement).value) || 1); document.querySelector<HTMLInputElement>("#sheet-prof")!.value = `+${proficiencyForLevel(level)}`; });
