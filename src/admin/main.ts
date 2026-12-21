@@ -1,7 +1,7 @@
 import OBR from "@owlbear-rodeo/sdk";
 import { readRoomState, writeRoomState } from "../shared/room";
 import { openHud } from "../shared/hud";
-import { BROADCAST_CHANNEL, PLAYER_NAME_KEY, SKILL_ABILITIES, proficiencyForLevel, type AbilityKey, type CharacterSheet, type InventoryItem, type RoomState, type SystemAchievement, type SystemBroadcast, type SystemCondition, type SystemHistoryItem, type SystemMission, type SystemNotice, type SystemWindow, type WindowCategory, type WindowTheme, type SkillName } from "../shared/types";
+import { BROADCAST_CHANNEL, PLAYER_NAME_KEY, SKILL_ABILITIES, proficiencyForLevel, type AbilityKey, type CharacterSheet, type InventoryItem, type RoomState, type SystemAchievement, type SystemBroadcast, type SystemCondition, type SystemMission, type SystemNotice, type SystemWindow, type WindowCategory, type WindowTheme, type SkillName } from "../shared/types";
 import "./style.css";
 
 const app = document.querySelector<HTMLDivElement>("#app")!;
