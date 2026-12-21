@@ -7,6 +7,7 @@ const root = document.querySelector<HTMLDivElement>("#hud-root")!;
 const escapeHtml = (value: string) => value.replace(/[&<>"']/g, (char) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" } as Record<string, string>)[char]);
 let currentPlayerId = "";
 let closedWindowIds = new Set<string>();
+const windowTimers = new Map<string, number>();
 const closedStorageKey = () => `sistema-owlbear:closed-windows:${currentPlayerId}`;
 function loadClosedWindows(): void {
   try {
@@ -36,8 +37,27 @@ function renderNotice(notice: SystemNotice): void {
   }, Math.max(1500, Math.min(Number(notice.duration) || 7000, 30000)));
 }
 
+function closeWindow(id: string): void {
+  closedWindowIds.add(id);
+  saveClosedWindows();
+  const timer = windowTimers.get(id);
+  if (timer !== undefined) window.clearTimeout(timer);
+  windowTimers.delete(id);
+  root.querySelector<HTMLElement>(`[data-window="${CSS.escape(id)}"]`)?.remove();
+}
+
 function render(state: RoomState): void {
   latestState = state;
+  // Recria os temporizadores com base no instante original de publicação, sem reiniciar a contagem a cada atualização.
+  for (const item of state.windows.filter(visibleToPlayer)) {
+    if (closedWindowIds.has(item.id) || windowTimers.has(item.id)) continue;
+    const seconds = Math.max(1, Math.min(3600, Number(item.durationSeconds) || 7));
+    const remaining = Math.max(0, item.createdAt + seconds * 1000 - Date.now());
+    const timer = window.setTimeout(() => closeWindow(item.id), remaining);
+    windowTimers.set(item.id, timer);
+  }
+  const activeIds = new Set(state.windows.map(item => item.id));
+  for (const [id, timer] of windowTimers) if (!activeIds.has(id)) { window.clearTimeout(timer); windowTimers.delete(id); }
   const cards = state.windows.filter(visibleToPlayer).filter(item => !closedWindowIds.has(item.id)).map((item, index) => `
     <article class="system-window theme-${escapeHtml(item.theme)} ${item.pinned ? "is-pinned" : ""}" data-window="${escapeHtml(item.id)}" style="right:26px;top:${26 + index * 18}px">
       <div class="window-frame">
@@ -75,9 +95,7 @@ root.addEventListener("click", event => {
   event.stopPropagation();
   const id = button.dataset.closeWindow;
   if (!id) return;
-  closedWindowIds.add(id);
-  saveClosedWindows();
-  button.closest<HTMLElement>("[data-window]")?.remove();
+  closeWindow(id);
 }, true);
 
 OBR.onReady(() => {

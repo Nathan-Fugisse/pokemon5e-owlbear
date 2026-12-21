@@ -11,7 +11,7 @@ export type AbilityKey = "for" | "des" | "con" | "int" | "sab" | "car";
 export interface SystemWindow {
   id: string; title: string; category: WindowCategory; body: string; theme: WindowTheme;
   difficulty: string; deadline: string; recipients: RecipientMode; recipientIds: string[];
-  createdAt: number; closable: boolean; minimizedByDefault: boolean; pinned: boolean;
+  createdAt: number; durationSeconds?: number; closable: boolean; minimizedByDefault: boolean; pinned: boolean;
 }
 export interface CharacterSheet {
   playerId: string; characterName: string; level: number; experience?: number; experienceToNext?: number; attributePoints?: number; className?: string; titles?: string[]; occupation1: string; occupation2: string; occupation3: string;
