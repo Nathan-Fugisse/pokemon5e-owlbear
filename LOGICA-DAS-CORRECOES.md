@@ -407,7 +407,7 @@ Com isso o jogador recebe o pop-up "FICHA ATUALIZADA" e vê a ficha permanenteme
 | `src/shared/types.ts` | `notices` no estado, `persistent` nas janelas, `recipientIds` nas notificações, canais de batimento, IDs de modal/ação. |
 | `src/shared/notices.ts` | **novo** — duração, prazo, destinatários e poda das notificações; **2.4.3** — `categoryGlyph()` compartilhado com a HUD. |
 | `src/shared/format.ts` | **novo** — `escapeHtml`, atributos, `percentOf`, corpo e janela da ficha; **2.4.4** — `findSheet()` com segunda via por nome e `normalizeName()`. |
-| `src/shared/room.ts` | Migração tolerante, poda de notificações, espelho em memória do que foi gravado. |
+| `src/shared/room.ts` | Migração tolerante, poda de notificações, espelho em memória do que foi gravado; **2.5.0** — leitura com novas tentativas e papel em cache (`currentRole`/`rememberRole`). |
 | `src/shared/hud.ts` | `openHud()` idempotente, `openStatus()`/`closeStatus()`. |
 | `src/background.ts` | Batimento da HUD, reabertura automática, botão STATUS na toolbar, reação a notificações. |
 | `src/hud/main.ts` | **2.4.3** — construtor único `card()` para pop-ups, janelas e fichas; `windowCard()`/`sheetCardBody()`; glifo por categoria vindo de `categoryGlyph()`. Antes: dedupe, pilhas separadas, janelas persistentes. |
@@ -418,9 +418,10 @@ Com isso o jogador recebe o pop-up "FICHA ATUALIZADA" e vê a ficha permanenteme
 | `src/shared/version.ts` | **novo** — expõe `APP_VERSION` injetada pelo Vite (2.4.1). |
 | `scripts/check-manifest.mjs` | **novo** — valida o manifest nos limites do Owlbear antes do build (2.4.2). |
 | `src/shared/diagnostics.ts` | **novo** — batimentos, último erro e relatório de diagnóstico (2.4.2). |
+| `src/shared/sdk.ts` | **novo (2.5.0)** — `retry()` para chamadas do SDK que podem estourar o timeout de 5 s. |
 | `index.html` | Bloco de boot visível; aviso automático fora do Owlbear (2.4.2). |
 | `vercel.json` | CORS para todas as rotas, mantendo o `Content-Type` de JSON no manifest (2.4.2). |
-| `src/background.ts` | Reabertura de HUD conservadora: 25 s de tolerância, 2 tentativas, notificação não força (2.4.2). |
+| `src/background.ts` | Reabertura de HUD conservadora: 25 s de tolerância, 2 tentativas, notificação não força (2.4.2); **2.5.0** — fecha a ficha quando ela pede (`CLOSE_STATUS`) e guarda o papel em memória. |
 | `vite.config.ts` | `status.html` como quinta entrada de build e `define: __APP_VERSION__` a partir do `package.json` (2.4.1). |
 | `public/status-icon.svg` | **novo** — ícone do botão STATUS. |
 | `public/manifest.json`, `package.json`, `api/health.ts` | Versão 2.4.0 e descrição. |
@@ -776,10 +777,76 @@ Isso fecha a dúvida que gerou o relato: se a ficha chegou à sala, a janela do 
 
 ---
 
-## 12. Histórico de versões
+## 12. Versão 2.5.0 — escolher destinatários na missão e sobreviver ao SDK lento
+
+Esta versão junta três pedidos/problemas que apareceram juntos: (a) o seletor de participantes não existia dentro do formulário de missão; (b) a janela de ficha lia a sala vazia e o × não fechava; (c) a central inteira morria quando uma única chamada ao SDK passava dos 5 s.
+
+### 12.1 Destinatários dentro do formulário de missão
+
+**Como era.** O formulário de missão tinha apenas:
+
+```html
+<label>DESTINATÁRIOS<select id="mission-recipients">
+  <option value="all">Todos</option>
+  <option value="selected">Participantes selecionados acima</option>
+</select></label>
+```
+
+A escolha real ficava no formulário de **janelas**, muito acima (a lista `#recipient-list`), e a missão reaproveitava `selectedRecipients`. Quem rolava até MISSÕES não tinha como marcar ninguém naquele ponto.
+
+**Como ficou.** Um seletor reutilizável (`pickerHtml()` + `bindPicker()` em `src/admin/main.ts`) desenhado no próprio campo:
+
+```html
+<fieldset class="picker" data-picker="mission">
+  <legend>DESTINATÁRIOS</legend>
+  <label class="pick-all"><input type="checkbox" data-pick-all="mission" checked/> TODOS OS PARTICIPANTES</label>
+  <div class="pick-list" data-pick-list="mission">…checkbox por participante…</div>
+  <p class="pick-count" data-pick-count="mission">Todos os participantes recebem</p>
+</fieldset>
+```
+
+Regras:
+
+- **TODOS** marcado ⇒ conjunto vazio ⇒ `recipients: "all"` (sem `recipientIds`), que é como o resto do sistema já representa “todos”;
+- marcar alguém desmarca TODOS automaticamente e passa a `recipients: "selected"` com `[...missionRecipients]`;
+- o contador mostra `N selecionado(s)` ou, se ficar vazio, `Selecione ao menos um participante` em vermelho (o envio também bloqueia com mensagem clara);
+- a seleção da missão é **independente** da seleção de janelas/conquistas (`missionRecipients` × `selectedRecipients`), então preparar uma janela não muda o destino da missão;
+- `createMission()` lê `[data-pick-all="mission"]` e `missionRecipients`, e a seleção é limpa após publicar.
+
+### 12.2 Inicialização à prova de timeout
+
+**Sintoma.** Tela “Não foi possível iniciar o Sistema — Message OBR_PLAYER_GET_ROLE took longer than 5000ms to get a result”. O `initialize()` começava com `isGM = (await OBR.player.getRole()) === "GM"`: uma mensagem lenta do SDK derrubava a central inteira.
+
+**Correções:**
+
+- `src/shared/sdk.ts` (**novo**) — `retry(run, tentativas, intervalo)`, usado em toda chamada que pode estourar o timeout.
+- `src/shared/room.ts` — `currentRole()`/`rememberRole()`: o papel fica em memória e `writeRoomState()` para de perguntar `getRole()` a cada gravação (era um timeout em potencial por comando).
+- `src/admin/main.ts` — `initialize()` resolve o papel em camadas: **cache local** (`localStorage`, abre na hora) → **SDK com 5 tentativas** → **tela de reconexão** com botão **TENTAR AGORA** e novas tentativas automáticas a cada 2,5 s. `verifyRole()` confirma o papel em segundo plano e redesenha se mudou. `loadPlayers()` usa `retry` em `getPlayers()`/`getId()`/`getName()`.
+- Listeners (`party.onChange`, `room.onMetadataChange`) são registrados **uma vez** (`listenersBound`), então repetir a inicialização não duplica eventos.
+
+### 12.3 Leitura da sala e fechamento da janela de ficha
+
+**a) `readRoomState()` com novas tentativas.** Um iframe recém-aberto recebe `OBR.onReady` antes de a sala ser sincronizada; `getMetadata()` respondia `{}` e o painel mostrava “nenhuma ficha salva” mesmo com a ficha na sala (`onMetadataChange` não dispara para essa sincronização). Agora a leitura repete enquanto o objeto vier completamente vazio (6 × 200 ms) e devolve vazio na hora quando a sala já tem outras chaves. A janela de Status ainda se auto-atualiza (`ensureLoaded()`: 0,8/2/4/8 s e a cada 5 s enquanto não houver ficha) e o painel vazio mostra `SALA: N janela(s) · N ficha(s)`.
+
+**b) Fechar em duas vias.** `OBR.modal.close()` chamado de dentro do próprio modal pode não ter efeito. `requestClose()` tenta o fechamento direto **e sempre** envia `{ type: "CLOSE_STATUS", playerId }`; o processo de fundo (`src/background.ts`, que é quem abre o modal) fecha `STATUS_MODAL_ID`. O `playerId` evita fechar a janela de outros participantes.
+
+**c) × morto na HUD.** A camada é `disablePointerEvents: true`, então o × desenhado nos cards nunca receberia clique: `.sys-close` ficou `display: none`. Quem fecha agora é a central do jogador (**JANELAS ATIVAS → FECHAR NA HUD**), que envia `HUD_DISMISS` e a HUD trata com `closeWindow()` (registra o `createdAt` fechado; publicar de novo libera).
+
+### 12.4 Como testar a 2.5.0
+
+1. `npm install` → `npm run check` → `npm run build` (deve imprimir `manifest OK — versão 2.5.0`).
+2. Central → **MISSÕES** → em **DESTINATÁRIOS** desmarque **TODOS**, marque dois jogadores (o contador muda) e publique: só eles recebem a janela; sem ninguém marcado, o envio avisa.
+3. Feche o painel e reabra logo em seguida (para forçar o SDK a responder devagar): se estourar o timeout, deve aparecer **RECONECTANDO AO OWLBEAR** com **TENTAR AGORA**, e a central volta sozinha.
+4. Jogador → **STATUS**: a ficha aparece de primeira; o **×** e **FECHAR** fecham a janela.
+5. Central do jogador → **JANELAS ATIVAS** → **FECHAR NA HUD**: o card sai da camada holográfica.
+
+---
+
+## 13. Histórico de versões
 
 | Versão | O que entrou |
 |---|---|
+| **2.5.0** | **Destinatários no formulário**: `pickerHtml()`/`bindPicker()` colocam TODOS + checkboxes de participantes dentro de DESTINATÁRIOS da missão, com contador, bloqueio de envio vazio e conjunto próprio (`missionRecipients`). **Inicialização resiliente**: `src/shared/sdk.ts` (`retry`), papel em cache (`currentRole`/`rememberRole`), `initialize()` com cache → SDK → tela RECONECTANDO AO OWLBEAR (TENTAR AGORA + retentativa automática), `loadPlayers()` com retry e listeners registrados uma única vez. **Leitura da sala**: `readRoomState()` repete enquanto os metadados vierem `{}` e a janela de Status se auto-atualiza. **Fechar a ficha**: `CLOSE_STATUS` fecha o modal pelo processo de fundo; `.sys-close` escondido na HUD (click-through) e novo **FECHAR NA HUD** nos mini-cards (`HUD_DISMISS`). |
 | **2.4.4** | **Ficha que não chegava ao jogador**: `findSheet()` passou a aceitar o nome quando o id do participante muda (`CharacterSheet.playerName`, gravado por `saveSheet()`); a janela de Status e o painel MEU STATUS mostram quem você é, quantas fichas a sala tem e a quais participantes elas pertencem, com botão **ATUALIZAR**; falhas de `writeRoomState()` (limite de 24 KB) agora ficam fixas em uma faixa vermelha na central e na linha `GRAVAÇÃO` do DIAGNÓSTICO, em vez de só em um toast passageiro. |
 | **2.4.3** | **Visual unificado**: um único construtor de card (`card()` em `src/hud/main.ts`) desenha pop-ups, janelas e fichas com as mesmas classes `.sys-card/.sys-frame/.sys-scan/.sys-badge/.sys-copy/.sys-kicker/.sys-title/.sys-body/.sys-meta/.sys-drain/.sys-close`; cor por variável (`--accent`/`--accent-soft`/`--panel-*`) trocada por tema, tipo de aviso ou cor personalizada; ficha vira card de atributos (PV/PE/MANA + seis atributos + nível/classe/ocupações); glifo por categoria centralizado em `categoryGlyph()` (`src/shared/notices.ts`); central do jogador e janela de Status adotam o mesmo idioma; `src/hud/style.css` reescrito sobre a base `.sys-*`, com varredura, glitch e `prefers-reduced-motion`. |
 | **2.4.2** | **Corrige o bloqueio de carregamento**: `description` com 89 caracteres (o limite do Owlbear é 128; a 2.4.1 publicou 133 e a extensão passou a ser recusada). Adiciona o validador `scripts/check-manifest.mjs` dentro de `check`/`build`, CORS em todas as rotas, tela de boot no `index.html`, reabertura de HUD conservadora (25 s / 15 s / 2 tentativas), seção JANELAS ATIVAS na central do jogador e painel de DIAGNÓSTICO com TESTAR HUD/COPIAR. |

@@ -1,9 +1,10 @@
 import OBR from "@owlbear-rodeo/sdk";
 import { readRoomState } from "../shared/room";
+import { retry } from "../shared/sdk";
 import { openHud, closeStatus } from "../shared/hud";
 import { ABILITY_KEYS, ABILITY_LABELS, abilityValue, escapeHtml, findSheet, occupationsOf, percentOf } from "../shared/format";
 import { APP_VERSION } from "../shared/version";
-import { ROOM_KEY, STATUS_ALIVE_CHANNEL, type CharacterSheet, type RoomState } from "../shared/types";
+import { BROADCAST_CHANNEL, ROOM_KEY, STATUS_ALIVE_CHANNEL, type CharacterSheet, type RoomState, type SystemBroadcast } from "../shared/types";
 import "./style.css";
 
 const root = document.querySelector<HTMLDivElement>("#status-root")!;
@@ -11,6 +12,8 @@ let playerId = "";
 let playerName = "";
 let isGm = false;
 let state: RoomState | undefined;
+/** Motivo da última leitura que falhou (aparece no painel vazio). */
+let readError = "";
 /** Nome de cada participante, para identificar o dono da ficha na lista do mestre. */
 let partyNames = new Map<string, string>();
 
@@ -80,6 +83,12 @@ function sheetRowHtml(sheet: CharacterSheet): string {
  * jogador mudou. Aqui a própria janela responde: quem você é, quantas fichas a
  * sala tem e quais são.
  */
+/** Linha crua da leitura da sala: mostra o que o painel realmente viu. */
+function roomLine(): string {
+  if (!state) return "SALA: ainda não foi possível ler os metadados";
+  return `SALA: ${state.windows.length} janela(s) · ${state.characterSheets.length} ficha(s)${readError ? ` · ERRO: ${escapeHtml(readError)}` : ""}`;
+}
+
 function emptyHtml(): string {
   const sheets = state?.characterSheets ?? [];
   const who = `${escapeHtml(playerName || "você")}${playerId ? ` · id ${escapeHtml(playerId.slice(0, 8))}` : ""}`;
@@ -89,6 +98,7 @@ function emptyHtml(): string {
         <b>SEM FICHA REGISTRADA</b>
         <p>A sala ainda não tem nenhuma ficha salva. Peça ao mestre para preencher <i>FICHA DE PERSONAGEM</i> e clicar em <b>SALVAR FICHA E ENVIAR STATUS</b>.</p>
         <p class="empty-meta">VOCÊ: ${who} · FICHAS NA SALA: 0</p>
+        <p class="empty-meta">${roomLine()}</p>
       </div>`;
   }
 
@@ -132,8 +142,8 @@ function render(): void {
       </footer>
     </div>`;
 
-  document.querySelector<HTMLButtonElement>("#close-status")?.addEventListener("click", () => void closeStatus());
-  document.querySelector<HTMLButtonElement>("#close-footer")?.addEventListener("click", () => void closeStatus());
+  document.querySelector<HTMLButtonElement>("#close-status")?.addEventListener("click", (event) => { event.preventDefault(); event.stopPropagation(); void requestClose(); });
+  document.querySelector<HTMLButtonElement>("#close-footer")?.addEventListener("click", () => void requestClose());
   document.querySelector<HTMLButtonElement>("#open-hud")?.addEventListener("click", () => void openHud().catch(() => undefined));
   document.querySelector<HTMLButtonElement>("#refresh-status")?.addEventListener("click", () => void refresh());
 }
@@ -142,19 +152,71 @@ function render(): void {
 async function refresh(): Promise<void> {
   try {
     state = await readRoomState();
-    partyNames = new Map((await OBR.party.getPlayers().catch(() => [])).map((player) => [player.id, player.name]));
-    render();
+    readError = "";
   } catch (error) {
+    readError = error instanceof Error ? error.message : String(error);
     console.error("Sistema status:", error);
+  }
+  try {
+    partyNames = new Map((await retry(() => OBR.party.getPlayers(), 2, 300)).map((player) => [player.id, player.name]));
+  } catch {
+    // Sem a lista de participantes o painel continua útil.
+  }
+  render();
+}
+
+/**
+ * Auto-cura da primeira leitura.
+ *
+ * Se a janela abrir antes de a sala ser sincronizada — ou antes de o mestre
+ * salvar — o painel se atualiza sozinho; o jogador não precisa fechar e abrir.
+ */
+function ensureLoaded(): void {
+  [800, 2000, 4000, 8000].forEach((ms) => {
+    window.setTimeout(() => {
+      if ((state?.characterSheets ?? []).length > 0) return;
+      void refresh();
+    }, ms);
+  });
+  window.setInterval(() => {
+    if ((state?.characterSheets ?? []).length > 0) return;
+    void refresh();
+  }, 5000);
+}
+
+/**
+ * Fechar a janela em duas vias.
+ *
+ * `OBR.modal.close()` é a via normal, mas em alguns clientes a chamada feita de
+ * dentro do próprio modal não tem efeito (o botão × parecia morto). A segunda
+ * via pede ao processo de fundo — que é a extensão sempre viva neste cliente —
+ * para fechar pelo id.
+ */
+async function requestClose(): Promise<void> {
+  try {
+    await closeStatus();
+  } catch (error) {
+    console.warn("Sistema: close direto falhou, pedindo ao processo de fundo.", error);
+  }
+  try {
+    await OBR.broadcast.sendMessage(
+      BROADCAST_CHANNEL,
+      { type: "CLOSE_STATUS", playerId } satisfies SystemBroadcast,
+      { destination: "ALL" },
+    );
+  } catch {
+    // Sem broadcast, resta o fechamento direto já tentado acima.
   }
 }
 
 OBR.onReady(() => {
   void (async () => {
-    playerId = await OBR.player.getId();
-    playerName = await OBR.player.getName().catch(() => "");
-    isGm = (await OBR.player.getRole().catch(() => "PLAYER")) === "GM";
+    // Cada chamada ao SDK pode estourar o timeout de 5 s; repetimos.
+    playerId = await retry(() => OBR.player.getId(), 4, 400);
+    playerName = await retry(() => OBR.player.getName(), 2, 300).catch(() => "");
+    isGm = (await retry(() => OBR.player.getRole(), 2, 300).catch(() => "PLAYER")) === "GM";
     await refresh();
+    ensureLoaded();
 
     // Enquanto esta janela existir, o processo de fundo não reabre a HUD em cima
     // dela (evita disputa de modais). Ao fechar, os batimentos param.

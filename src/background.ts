@@ -6,8 +6,11 @@ import {
   PLAYER_NAME_KEY,
   STATUS_ACTION_ID,
   STATUS_ALIVE_CHANNEL,
+  STATUS_MODAL_ID,
   type SystemBroadcast,
 } from "./shared/types";
+import { retry } from "./shared/sdk";
+import { rememberRole } from "./shared/room";
 
 /**
  * Política conservadora de recuperação da HUD (2.4.2).
@@ -104,7 +107,10 @@ async function registerStatusAction(): Promise<void> {
 
 OBR.onReady(() => {
   void (async () => {
-    playerId = await OBR.player.getId();
+    playerId = await retry(() => OBR.player.getId(), 5, 500);
+    // Guarda o papel em memória para as gravações não dependerem de uma nova
+    // ida ao SDK a cada comando do mestre.
+    await retry(() => OBR.player.getRole(), 3, 400).then(rememberRole).catch(() => undefined);
     await syncProfileName();
     await registerStatusAction();
     await ensureHud(true);
@@ -123,6 +129,18 @@ OBR.onReady(() => {
       const payload = event.data as { playerId?: string } | undefined;
       if (payload?.playerId && payload.playerId !== playerId) return;
       lastStatusAlive = Date.now();
+    });
+
+    // A janela de ficha pedindo para ser fechada: quem abre também fecha.
+    // (Em alguns clientes `OBR.modal.close()` chamado de dentro do próprio modal
+    // não tem efeito — o botão × parecia morto.)
+    OBR.broadcast.onMessage(BROADCAST_CHANNEL, (event: { data: unknown }) => {
+      const message = event.data as SystemBroadcast | undefined;
+      if (!message || typeof message !== "object" || message.type !== "CLOSE_STATUS") return;
+      if (message.playerId && message.playerId !== playerId) return;
+      void OBR.modal.close(STATUS_MODAL_ID).catch(() => undefined);
+      // Libera a guarda para a HUD poder voltar logo depois.
+      lastStatusAlive = 0;
     });
 
     // Notificação chegando: só tentamos abrir a HUD se ela NUNCA respondeu.

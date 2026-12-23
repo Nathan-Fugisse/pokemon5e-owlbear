@@ -140,3 +140,37 @@
   margin: 10px 0 0; font: 800 9px 'Rajdhani', sans-serif; letter-spacing: 1.6px;
   text-transform: uppercase; color: #6ce7ff;
 }
+
+/* Seletor de destinatários dentro do formulário (missões) */
+.picker {
+  margin: 0; padding: 10px 12px 12px;
+  border: 1px solid #28648c;
+  background: #071a2b;
+  clip-path: polygon(0 9px, 9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%);
+}
+.picker legend {
+  padding: 0 6px; font: 800 8.5px 'Rajdhani', sans-serif;
+  letter-spacing: 2.2px; text-transform: uppercase; color: #7ce8ff;
+}
+.pick-all {
+  display: flex; align-items: center; gap: 8px; margin-bottom: 8px;
+  font: 800 9.5px 'Rajdhani', sans-serif; letter-spacing: 1.6px; text-transform: uppercase;
+  color: #cfeaf7; cursor: pointer;
+}
+.pick-list { display: grid; gap: 6px; }
+.pick-count {
+  margin: 8px 0 0; font: 700 9px 'Rajdhani', sans-serif;
+  letter-spacing: 1.6px; text-transform: uppercase; color: #6f9db6;
+}
+.pick-count.warn { color: #ff9fb2; }
+
+/* Botão de fechar janela dentro do mini-card (a HUD é click-through) */
+.mini-copy .mini {
+  justify-self: start; margin-top: 6px; padding: 5px 9px;
+  font: 800 8.5px 'Rajdhani', sans-serif; letter-spacing: 1.4px;
+}
+
+/* Tela de reconexão (SDK sem resposta) */
+.start-fail h2 { margin: 8px 0 6px; }
+.start-fail p { margin: 0 0 8px; font: 600 13px/1.45 'Rajdhani', sans-serif; color: #cfe6f2; }
+.start-fail .primary { margin-top: 6px; }
