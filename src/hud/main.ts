@@ -1,12 +1,13 @@
 import OBR from "@owlbear-rodeo/sdk";
 import { readRoomState } from "../shared/room";
-import { escapeHtml } from "../shared/format";
-import { noticeExpiresAt, noticeIsVisibleTo, noticeKindGlyph, noticeKindLabel } from "../shared/notices";
+import { ABILITY_KEYS, ABILITY_LABELS, abilityValue, escapeHtml, occupationsOf, percentOf } from "../shared/format";
+import { categoryGlyph, noticeExpiresAt, noticeIsVisibleTo, noticeKindGlyph, noticeKindLabel } from "../shared/notices";
 import {
   BROADCAST_CHANNEL,
   EMPTY_STATE,
   HUD_ALIVE_CHANNEL,
   ROOM_KEY,
+  type CharacterSheet,
   type RoomState,
   type SystemBroadcast,
   type SystemNotice,
@@ -38,6 +39,7 @@ let statusSignature = "";
 const CLOSED_KEY = () => `sistema-owlbear:closed-windows:${playerId}`;
 const SEEN_KEY = () => `sistema-owlbear:seen-notices:${playerId}`;
 
+/** Glifo do losango por categoria de janela (mesmo idioma visual dos avisos). */
 function loadClosedWindows(): void {
   closedWindows.clear();
   try {
@@ -129,27 +131,62 @@ function closeWindow(itemId: string, createdAt: number): void {
 }
 
 /* ------------------------------------------------------------------ */
+/* Card único: avisos e janelas compartilham o mesmo visual            */
+/* ------------------------------------------------------------------ */
+
+interface CardParts {
+  variant: string;
+  dataAttributes?: string;
+  style?: string;
+  badge: string;
+  kicker: string;
+  title: string;
+  bodyHtml: string;
+  metaHtml?: string;
+  /** Só nas notificações: barra que esvazia mostrando o tempo restante. */
+  drainMs?: number;
+  closable?: { windowId: string; createdAt: number } | undefined;
+}
+
+function card(parts: CardParts): string {
+  const style = [parts.style, parts.drainMs ? `--drain-ms:${Math.max(700, Math.round(parts.drainMs))}ms` : ""]
+    .filter(Boolean)
+    .join(";");
+  return `
+    <article class="sys-card ${parts.variant}" ${parts.dataAttributes ?? ""} ${style ? `style="${style}"` : ""}>
+      <span class="sys-frame" aria-hidden="true"></span>
+      <span class="sys-scan" aria-hidden="true"></span>
+      <span class="sys-badge" aria-hidden="true">${parts.badge}</span>
+      <div class="sys-copy">
+        <span class="sys-kicker">${parts.kicker}</span>
+        <strong class="sys-title">${parts.title}</strong>
+        <div class="sys-body">${parts.bodyHtml}</div>
+        ${parts.metaHtml ?? ""}
+      </div>
+      ${parts.closable
+        ? `<button type="button" class="sys-close" data-close-window="${escapeHtml(parts.closable.windowId)}" data-window-created="${Number(parts.closable.createdAt) || 0}" aria-label="Fechar janela">×</button>`
+        : ""}
+      ${parts.drainMs ? `<span class="sys-drain" aria-hidden="true"><i></i></span>` : ""}
+    </article>`;
+}
+
+/* ------------------------------------------------------------------ */
 /* Pop-ups do Sistema (manhwa / Solo Leveling)                         */
 /* ------------------------------------------------------------------ */
 
 function createNoticeNode(notice: SystemNotice, remainingMs: number): HTMLElement {
   const kind = String(notice.kind ?? "INFO").toLowerCase();
-  const node = document.createElement("article");
-  node.className = `system-notice notice-${kind}`;
-  node.dataset.notice = notice.id;
-  node.dataset.expiresAt = String(Date.now() + remainingMs);
-  node.style.setProperty("--drain-ms", `${Math.max(700, remainingMs)}ms`);
-  node.innerHTML = `
-    <span class="notice-frame" aria-hidden="true"></span>
-    <span class="notice-scan" aria-hidden="true"></span>
-    <span class="notice-badge" aria-hidden="true">${noticeKindGlyph(notice.kind)}</span>
-    <div class="notice-copy">
-      <span class="notice-kicker">SISTEMA · ${escapeHtml(noticeKindLabel(notice.kind))}</span>
-      <strong class="notice-title">${escapeHtml(notice.title)}</strong>
-      <p class="notice-message">${escapeHtml(notice.message)}</p>
-    </div>
-    <span class="notice-drain" aria-hidden="true"><i></i></span>`;
-  return node;
+  const holder = document.createElement("div");
+  holder.innerHTML = card({
+    variant: `system-notice notice-${kind}`,
+    dataAttributes: `data-notice="${escapeHtml(notice.id)}" data-expires-at="${Date.now() + remainingMs}"`,
+    badge: noticeKindGlyph(notice.kind),
+    kicker: `SISTEMA · ${escapeHtml(noticeKindLabel(notice.kind))}`,
+    title: escapeHtml(notice.title),
+    bodyHtml: `<p class="sys-message">${escapeHtml(notice.message)}</p>`,
+    drainMs: remainingMs,
+  });
+  return holder.firstElementChild as HTMLElement;
 }
 
 function removeNotice(noticeId: string, immediate = false): void {
@@ -204,34 +241,53 @@ function sweepNotices(): void {
 }
 
 /* ------------------------------------------------------------------ */
-/* Janelas holográficas                                                */
+/* Janelas holográficas (mesmo card dos avisos)                        */
 /* ------------------------------------------------------------------ */
 
-function cardHtml(item: SystemWindow): string {
+/** A janela da ficha (`sheet-<playerId>` com título "FICHA …") vira um card de atributos. */
+function sheetFor(item: SystemWindow): CharacterSheet | undefined {
+  if (!item.id.startsWith("sheet-") || !item.title.startsWith("FICHA")) return undefined;
+  const owner = item.id.slice("sheet-".length);
+  return latestState.characterSheets.find((sheet) => sheet.playerId === owner);
+}
+
+function sheetCardBody(sheet: CharacterSheet): string {
+  const resources: Array<[string, number, number, string]> = [
+    ["PV", sheet.hp, sheet.hpMax, "hp"],
+    ["PE", sheet.pe, sheet.peMax, "pe"],
+    ["MANA", sheet.mana, sheet.manaMax, "mana"],
+  ];
+  const attributes = ABILITY_KEYS
+    .map((key) => `<span><i>${ABILITY_LABELS[key]}</i>${abilityValue(sheet, key)}</span>`)
+    .join("");
+  const occupations = occupationsOf(sheet);
+  return `
+    <div class="sys-res">${resources.map(([label, value, max, tone]) => `<div class="sys-res-line"><span>${label}</span><div class="sys-mini-bar tone-${tone}"><i style="width:${percentOf(value, max)}%"></i></div><b>${Number(value) || 0}<em>/${Number(max) || 0}</em></b></div>`).join("")}</div>
+    <div class="sys-attrs">${attributes}</div>
+    <p class="sys-line">NÍVEL ${Number(sheet.level) || 1} · ${escapeHtml(sheet.className || "SEM CLASSE")}${occupations.length ? ` · ${occupations.map(escapeHtml).join(" · ")}` : ""}</p>`;
+}
+
+function windowCard(item: SystemWindow): string {
+  const sheet = sheetFor(item);
   const colorOk = /^#[0-9a-fA-F]{6}$/.test(item.customColor || "");
   const style = colorOk
-    ? `--glow:${item.customColor};--panel-a:color-mix(in srgb, ${item.customColor} 82%, #071426);--panel-b:color-mix(in srgb, ${item.customColor} 58%, #020914);--shine:color-mix(in srgb, ${item.customColor} 24%, transparent);`
+    ? `--accent:${item.customColor};--accent-soft:color-mix(in srgb, ${item.customColor} 26%, transparent);--panel-top:color-mix(in srgb, ${item.customColor} 30%, #04101f);--panel-bottom:#04101ff7`
     : "";
-  const meta = (item.difficulty || item.deadline)
-    ? `<div class="window-meta">${item.difficulty ? `<span>DIFICULDADE: ${escapeHtml(item.difficulty)}</span>` : ""}${item.deadline ? `<span>PRAZO: ${escapeHtml(item.deadline)}</span>` : ""}</div>`
-    : "";
-  return `
-    <article class="system-window theme-${escapeHtml(item.theme)} ${item.pinned ? "is-pinned" : ""} ${isPersistent(item) ? "is-persistent" : ""}" data-window="${escapeHtml(item.id)}" style="${style}">
-      <div class="window-frame">
-        <div class="window-topline"></div>
-        <header class="window-header">
-          <span class="window-kicker">◈ SYSTEM INTERFACE</span>
-          ${item.closable ? `<button type="button" class="window-close" data-close-window="${escapeHtml(item.id)}" data-window-created="${Number(item.createdAt || 0)}" aria-label="Fechar janela">×</button>` : ""}
-        </header>
-        <div class="window-content">
-          <div class="window-category">${escapeHtml(item.category)}</div>
-          <h2>${escapeHtml(item.title)}</h2>
-          <div class="window-body">${escapeHtml(item.body)}</div>
-          ${meta}
-        </div>
-        <div class="window-bottomline"></div>
-      </div>
-    </article>`;
+  const meta: string[] = [];
+  if (item.difficulty) meta.push(`<span>${escapeHtml(item.difficulty)}</span>`);
+  if (item.deadline) meta.push(`<span>PRAZO ${escapeHtml(item.deadline)}</span>`);
+  if (isPersistent(item)) meta.push('<span class="sys-chip">FIXA</span>');
+  return card({
+    variant: `system-window theme-${escapeHtml(item.theme)} ${item.pinned ? "is-pinned" : ""} ${isPersistent(item) ? "is-persistent" : "is-timed"}`,
+    dataAttributes: `data-window="${escapeHtml(item.id)}"`,
+    style,
+    badge: categoryGlyph(item.category),
+    kicker: `SISTEMA · ${escapeHtml(item.category)}`,
+    title: escapeHtml(sheet ? sheet.characterName : item.title),
+    bodyHtml: sheet ? sheetCardBody(sheet) : `<p class="sys-message">${escapeHtml(item.body)}</p>`,
+    metaHtml: meta.length ? `<div class="sys-meta">${meta.join("")}</div>` : "",
+    closable: item.closable ? { windowId: item.id, createdAt: Number(item.createdAt || 0) } : undefined,
+  });
 }
 
 function renderWindows(state: RoomState): void {
@@ -257,8 +313,8 @@ function renderWindows(state: RoomState): void {
   }
 
   const shown = visible.filter((item) => !isSuppressed(item) && (isPersistent(item) || Number(item.createdAt) + windowDurationMs(item) > now));
-  const transient = shown.filter((item) => !isPersistent(item)).map(cardHtml).join("");
-  const persistent = shown.filter(isPersistent).map(cardHtml).join("");
+  const transient = shown.filter((item) => !isPersistent(item)).map(windowCard).join("");
+  const persistent = shown.filter(isPersistent).map(windowCard).join("");
 
   // Só reescreve o DOM quando o conteúdo mudou (evita reiniciar as animações).
   if (transient !== windowSignature) {
