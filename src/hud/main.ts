@@ -420,6 +420,13 @@ OBR.onReady(() => {
           render(latestState);
           return;
         }
+        if (broadcast.type === "HUD_DISMISS") {
+          // A HUD é click-through: o × do card nunca recebe clique. Quem fecha
+          // uma janela é a central do jogador, que avisa por aqui.
+          if (broadcast.playerId && broadcast.playerId !== playerId) return;
+          closeWindow(broadcast.windowId, Number(broadcast.createdAt) || 0);
+          return;
+        }
         if (broadcast.type === "WINDOW_DELETE") {
           clearTimer(broadcast.windowId);
           latestState = { ...latestState, windows: latestState.windows.filter((window) => window.id !== broadcast.windowId) };

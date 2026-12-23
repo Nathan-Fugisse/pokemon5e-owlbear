@@ -143,6 +143,13 @@ html, body {
   animation: sys-drain var(--drain-ms, 7000ms) linear forwards;
 }
 
+/*
+ * A HUD inteira é click-through (`disablePointerEvents: true`), então um botão
+ * × aqui nunca receberia clique — era um botão morto. O fechamento acontece na
+ * central do jogador (JANELAS ATIVAS → FECHAR NA HUD), que avisa por broadcast.
+ */
+.sys-close { display: none; }
+
 /* Botão de fechar (mantido para modalidades com clique habilitado) */
 .sys-close {
   position: absolute; top: 8px; right: 9px; z-index: 3;

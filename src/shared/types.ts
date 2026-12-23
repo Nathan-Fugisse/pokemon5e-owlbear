@@ -128,7 +128,11 @@ export type SystemBroadcast =
   | { type: "WINDOW_UPSERT"; window: SystemWindow }
   | { type: "WINDOW_DELETE"; windowId: string }
   | { type: "NOTICE"; notice: SystemNotice }
-  | { type: "STATUS_OPEN"; requestedBy?: string };
+  | { type: "STATUS_OPEN"; requestedBy?: string }
+  /** Pedido da própria janela de ficha para o processo de fundo fechá-la. */
+  | { type: "CLOSE_STATUS"; playerId: string }
+  /** Pedido para a HUD esconder uma janela (o jogador fecha pela central). */
+  | { type: "HUD_DISMISS"; windowId: string; createdAt?: number; playerId?: string };
 
 export const EMPTY_STATE: RoomState = {
   schemaVersion: 2,

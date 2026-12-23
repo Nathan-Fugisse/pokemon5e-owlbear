@@ -1,5 +1,6 @@
 import OBR from "@owlbear-rodeo/sdk";
-import { readRoomState, writeRoomState } from "../shared/room";
+import { readRoomState, rememberRole, writeRoomState } from "../shared/room";
+import { retry } from "../shared/sdk";
 import { openHud, openStatus } from "../shared/hud";
 import { categoryGlyph, noticeKindLabel, pruneNotices } from "../shared/notices";
 import { ABILITY_KEYS, ABILITY_LABELS, abilityValue, escapeHtml, findSheet, occupationsOf, percentOf, sheetWindow, sheetWindowFor } from "../shared/format";
@@ -15,6 +16,8 @@ let myPlayerId = "";
 let state: RoomState = { ...EMPTY_STATE, notices: [] };
 let players: Array<{ id: string; name: string; role: string }> = [];
 let selectedRecipients = new Set<string>();
+/** Destinatários da missão: escolhidos no próprio formulário (2.5.0). */
+let missionRecipients = new Set<string>();
 /** Mantém o painel de status aberto mesmo quando a central se redesenha. */
 let statusPanelOpen = false;
 const id = () => crypto.randomUUID();
@@ -22,6 +25,67 @@ const durationOf = (selector: string) => Math.max(1, Math.min(3600, Number(docum
 const valueOf = (selector: string): string => document.querySelector<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(selector)?.value ?? "";
 const numberOf = (selector: string): number => Math.trunc(Number(valueOf(selector)) || 0);
 const field = (name: string, label: string, value = "0") => `<label>${label}<input type="number" data-attribute="${name}" value="${escapeHtml(value)}" /></label>`;
+
+/**
+ * Seletor de destinatários reutilizável.
+ *
+ * Antes as missões só ofereciam "Participantes selecionados acima" — uma lista
+ * de checkboxes que ficava na seção de janelas, acima de tudo. Aqui o seletor
+ * vive dentro do próprio formulário: `TODOS` (conjunto vazio = todos recebem)
+ * ou marcação individual, com contador e aviso de seleção vazia.
+ */
+function pickerHtml(key: string, selected: Set<string>): string {
+  const everyone = selected.size === 0;
+  const options = players
+    .map((player) => `<label class="player-option"><input type="checkbox" value="${escapeHtml(player.id)}" ${selected.has(player.id) ? "checked" : ""}/><span>${escapeHtml(player.name)}</span><small>${player.role === "GM" ? "Mestre" : "Jogador"}</small></label>`)
+    .join("") || `<p class="hint">Nenhum participante conectado.</p>`;
+  return `<fieldset class="picker" data-picker="${escapeHtml(key)}">
+      <legend>DESTINATÁRIOS</legend>
+      <label class="pick-all"><input type="checkbox" data-pick-all="${escapeHtml(key)}" ${everyone ? "checked" : ""}/> TODOS OS PARTICIPANTES</label>
+      <div class="pick-list" data-pick-list="${escapeHtml(key)}" ${everyone ? "hidden" : ""}>${options}</div>
+      <p class="pick-count" data-pick-count="${escapeHtml(key)}"></p>
+    </fieldset>`;
+}
+
+/** Liga o seletor ao conjunto correspondente (e mantém contador/visibilidade). */
+function bindPicker(key: string, selected: Set<string>): void {
+  const box = document.querySelector<HTMLElement>(`[data-picker="${key}"]`);
+  if (!box) return;
+  const all = box.querySelector<HTMLInputElement>(`[data-pick-all="${key}"]`);
+  const list = box.querySelector<HTMLElement>(`[data-pick-list="${key}"]`);
+  const counter = box.querySelector<HTMLElement>(`[data-pick-count="${key}"]`);
+  let everyone = selected.size === 0;
+
+  const sync = () => {
+    if (all) all.checked = everyone;
+    if (list) list.hidden = everyone;
+    box.querySelectorAll<HTMLInputElement>(`[data-pick-list="${key}"] input[type=checkbox]`).forEach((input) => {
+      input.checked = selected.has(input.value);
+    });
+    if (counter) {
+      counter.textContent = everyone
+        ? "Todos os participantes recebem"
+        : selected.size
+          ? `${selected.size} selecionado(s)`
+          : "Selecione ao menos um participante";
+      counter.classList.toggle("warn", !everyone && selected.size === 0);
+    }
+  };
+
+  all?.addEventListener("change", () => {
+    everyone = all.checked;
+    if (everyone) selected.clear();
+    sync();
+  });
+  box.querySelectorAll<HTMLInputElement>(`[data-pick-list="${key}"] input[type=checkbox]`).forEach((input) => {
+    input.addEventListener("change", () => {
+      everyone = false;
+      if (input.checked) selected.add(input.value); else selected.delete(input.value);
+      sync();
+    });
+  });
+  sync();
+}
 
 function diagnosticsInput(): DiagnosticsInput {
   return { version: APP_VERSION, role: isGM ? "GM" : "PLAYER", playerId: myPlayerId, state, saveError: lastWriteError };
@@ -141,7 +205,7 @@ function activeWindowsHtml(): string {
     .filter((item) => item.recipients === "all" || (item.recipientIds ?? []).includes(myPlayerId))
     .filter(isActive);
   if (!mine.length) return `<p class="hint">Nenhuma janela ativa neste momento.</p>`;
-  return mine.slice(-6).reverse().map((item) => `<article class="window-row mini-card theme-${escapeHtml(item.theme)}"><span class="mini-badge" aria-hidden="true">${categoryGlyph(item.category)}</span><div class="mini-copy"><span class="mini-kicker">SISTEMA · ${escapeHtml(item.category)}</span><strong>${escapeHtml(item.title)}</strong><small class="window-body-mini">${escapeHtml(String(item.body).slice(0, 400))}</small></div></article>`).join("");
+  return mine.slice(-6).reverse().map((item) => `<article class="window-row mini-card theme-${escapeHtml(item.theme)}"><span class="mini-badge" aria-hidden="true">${categoryGlyph(item.category)}</span><div class="mini-copy"><span class="mini-kicker">SISTEMA · ${escapeHtml(item.category)}</span><strong>${escapeHtml(item.title)}</strong><small class="window-body-mini">${escapeHtml(String(item.body).slice(0, 400))}</small><button type="button" class="mini" data-dismiss-window="${escapeHtml(item.id)}" data-dismiss-created="${Number(item.createdAt) || 0}">FECHAR NA HUD</button></div></article>`).join("");
 }
 
 function renderLocked(): void {
@@ -192,6 +256,15 @@ function renderLocked(): void {
   document.querySelector<HTMLButtonElement>("#player-status-close")?.addEventListener("click", () => setOpen(false));
   document.querySelector<HTMLButtonElement>("#player-sheet-window")?.addEventListener("click", () => void openStatus().then(() => setOpen(false)).catch((error) => toast(error instanceof Error ? error.message : "Não foi possível abrir a ficha.", true)));
   document.querySelector<HTMLButtonElement>("#player-open-hud")?.addEventListener("click", () => void openHud().then(() => toast("HUD reaberta.")).catch((error) => toast(error instanceof Error ? error.message : "Não foi possível abrir a HUD.", true)));
+  // Fechar na HUD: a camada é click-through, então o comando parte daqui.
+  document.querySelectorAll<HTMLButtonElement>("[data-dismiss-window]").forEach((button) => button.addEventListener("click", () => {
+    void sendBroadcast({
+      type: "HUD_DISMISS",
+      windowId: button.dataset.dismissWindow ?? "",
+      createdAt: Number(button.dataset.dismissCreated) || 0,
+      playerId: myPlayerId,
+    }).then(() => toast("Janela fechada na HUD. Ela volta se o mestre reenviar.")).catch((error) => toast(error instanceof Error ? error.message : "Não foi possível fechar a janela.", true));
+  }));
 }
 function render(): void {
   if (!isGM) return renderLocked();
@@ -212,7 +285,7 @@ function render(): void {
     <section class="panel"><div class="section-heading"><h3>FICHAS DOS JOGADORES</h3><span class="chip">SALVAS NA SALA</span></div><p class="hint">Arquivo permanente da campanha: consulte, edite e reenvie as fichas mesmo depois que o jogador desconectar. Fichas ficam na HUD do jogador até ele fechar.</p>${savedSheetRows}</section>
     <section class="panel"><div class="section-heading"><h3>FICHA DE PERSONAGEM</h3><span class="chip">ATRIBUTOS / RECURSOS</span></div><form id="sheet-form" class="form"><label>PARTICIPANTE<select id="sheet-player" required>${playerOptions}</select></label><label>NOME DO PERSONAGEM<input id="character-name" maxlength="70" placeholder="Nome do personagem" required/></label><div class="two"><label>NÍVEL<input id="sheet-level" type="number" min="1" value="1" required/></label><label>PROFICIÊNCIA (automática)<input id="sheet-prof" value="+2" readonly/></label></div><div class="three"><label>CLASSE<input id="class-name" maxlength="60" placeholder="Ex.: Cavaleiro Rúnico"/></label><label>EXP ATUAL<input id="sheet-exp" type="number" min="0" value="0"/></label><label>PONTOS DE ATRIBUTO<input id="attribute-points" type="number" min="0" value="0"/></label></div><div class="three"><label>OCUPAÇÃO 1<input id="occupation1" maxlength="40"/></label><label>OCUPAÇÃO 2<input id="occupation2" maxlength="40"/></label><label>OCUPAÇÃO 3<input id="occupation3" maxlength="40"/></label></div><h4>ATRIBUTOS</h4><div class="three">${field("for","FORÇA")}${field("des","DESTREZA")}${field("con","CONSTITUIÇÃO")}${field("int","INTELIGÊNCIA")}${field("sab","SABEDORIA")}${field("car","CARISMA")}</div><h4>RECURSOS E DEFESAS</h4><div class="three"><label>PV ATUAL<input id="hp" type="number" value="0"/></label><label>PV MÁXIMO<input id="hp-max" type="number" value="0"/></label><label>PE ATUAL<input id="pe" type="number" value="0"/></label><label>PE MÁXIMO<input id="pe-max" type="number" value="0"/></label><label>MANA ATUAL<input id="mana" type="number" value="0"/></label><label>MANA MÁXIMA<input id="mana-max" type="number" value="0"/></label><label>ESQUIVA PASSIVA<input id="passive-dodge" type="number" value="0"/></label><label>REDUÇÃO DE DANO<input id="damage-reduction" type="number" value="0"/></label></div><button class="primary" type="submit">SALVAR FICHA E ENVIAR STATUS</button></form></section>
     <section class="panel"><div class="section-heading"><h3>PROGRESSÃO DO PERSONAGEM</h3><span class="chip">EXP / NÍVEL</span></div><p class="hint">Atribua experiência e ajuste níveis. A quantidade necessária para subir de nível permanece sob controle do Mestre.</p><form id="progress-form" class="form"><label>PARTICIPANTE<select id="progress-player" required>${playerOptions}</select></label><div class="two"><label>EXP A CONCEDER<input id="progress-exp" type="number" min="0" value="100" required/></label><label>NOVO NÍVEL (opcional)<input id="progress-level" type="number" min="1" placeholder="Manter atual"/></label></div><label>OBSERVAÇÃO<input id="progress-reason" maxlength="120" placeholder="Ex.: missão concluída"/></label><button class="primary" type="submit">CONCEDER EXP / ATUALIZAR PROGRESSÃO</button></form></section>
-    <section class="panel"><div class="section-heading"><h3>MISSÕES</h3><span class="chip">OBJETIVOS / RECOMPENSAS</span></div><form id="mission-form" class="form"><label>TÍTULO<input id="mission-title" maxlength="90" required/></label><label>DESCRIÇÃO<textarea id="mission-description" maxlength="1600" rows="3" required></textarea></label><div class="two"><label>DIFICULDADE / RANK<input id="mission-difficulty" maxlength="30" placeholder="Rank C"/></label><label>PRAZO<input id="mission-deadline" maxlength="50" placeholder="3 dias"/></label></div><label>OBJETIVOS (um por linha)<textarea id="mission-objectives" rows="3" placeholder="Derrotar o guardião&#10;Encontrar a relíquia"></textarea></label><label>RECOMPENSAS<textarea id="mission-rewards" rows="2" placeholder="Experiência, moedas, itens..."></textarea></label><label>TEMPO DA JANELA (SEGUNDOS)<input id="mission-duration" type="number" min="1" max="3600" value="7"/></label><label>DESTINATÁRIOS<select id="mission-recipients"><option value="all">Todos</option><option value="selected">Participantes selecionados acima</option></select></label><button class="primary" type="submit">CRIAR E PUBLICAR MISSÃO</button></form><div class="window-list">${missionRows}</div></section>
+    <section class="panel"><div class="section-heading"><h3>MISSÕES</h3><span class="chip">OBJETIVOS / RECOMPENSAS</span></div><form id="mission-form" class="form"><label>TÍTULO<input id="mission-title" maxlength="90" required/></label><label>DESCRIÇÃO<textarea id="mission-description" maxlength="1600" rows="3" required></textarea></label><div class="two"><label>DIFICULDADE / RANK<input id="mission-difficulty" maxlength="30" placeholder="Rank C"/></label><label>PRAZO<input id="mission-deadline" maxlength="50" placeholder="3 dias"/></label></div><label>OBJETIVOS (um por linha)<textarea id="mission-objectives" rows="3" placeholder="Derrotar o guardião&#10;Encontrar a relíquia"></textarea></label><label>RECOMPENSAS<textarea id="mission-rewards" rows="2" placeholder="Experiência, moedas, itens..."></textarea></label><label>TEMPO DA JANELA (SEGUNDOS)<input id="mission-duration" type="number" min="1" max="3600" value="7"/></label>${pickerHtml("mission", missionRecipients)}<button class="primary" type="submit">CRIAR E PUBLICAR MISSÃO</button></form><div class="window-list">${missionRows}</div></section>
     <section class="panel"><div class="section-heading"><h3>CONQUISTAS</h3><span class="chip">RECOMPENSAS</span></div><form id="achievement-form" class="form"><label>NOME<input id="achievement-title" maxlength="70" required/></label><label>DESCRIÇÃO<textarea id="achievement-description" maxlength="500" rows="2" required></textarea></label><label>RECOMPENSA<input id="achievement-reward" maxlength="200"/></label><label>TEMPO NA TELA (SEGUNDOS)<input id="achievement-duration" type="number" min="1" max="3600" value="9"/></label><button class="primary" type="submit">CONCEDER CONQUISTA</button></form><div class="window-list">${achievements}</div></section>
     <section class="panel"><div class="section-heading"><h3>CONDIÇÕES / EFEITOS</h3><span class="chip">ESTADOS</span></div><form id="condition-form" class="form"><label>CONDIÇÃO<input id="condition-name" maxlength="60" placeholder="Envenenado, queimando, fortalecido..." required/></label><label>EFEITO / DESCRIÇÃO<textarea id="condition-description" maxlength="500" rows="2" required></textarea></label><label>DURAÇÃO DO EFEITO<input id="condition-duration" maxlength="50" placeholder="2 rodadas / até descanso"/></label><label>TEMPO DA JANELA (SEGUNDOS)<input id="condition-window-duration" type="number" min="1" max="3600" value="7"/></label><label>APLICAR A<select id="condition-player" required>${playerOptions}</select></label><button class="primary" type="submit">APLICAR CONDIÇÃO</button></form><div class="window-list">${conditions}</div></section>
     <section class="panel"><div class="section-heading"><h3>INVENTÁRIO / ITENS</h3><span class="chip">DISTRIBUIR ITEM</span></div><form id="inventory-form" class="form"><label>PARTICIPANTE<select id="inventory-player" required>${playerOptions}</select></label><label>NOME DO ITEM<input id="inventory-name" maxlength="80" required/></label><div class="two"><label>QUANTIDADE<input id="inventory-quantity" type="number" min="1" value="1" required/></label><label>DETALHES<input id="inventory-description" maxlength="300" placeholder="Raridade, efeito, observação..."/></label></div><button class="primary" type="submit">ENTREGAR ITEM E NOTIFICAR</button></form><div class="window-list">${inventoryRows}</div></section>
@@ -234,6 +307,7 @@ function bindEvents(): void {
   loadSheet();
   document.querySelector<HTMLFormElement>("#progress-form")!.addEventListener("submit", e => { e.preventDefault(); void grantProgress(); });
   document.querySelector<HTMLFormElement>("#mission-form")!.addEventListener("submit", e => { e.preventDefault(); void createMission(); });
+  bindPicker("mission", missionRecipients);
   document.querySelector<HTMLFormElement>("#achievement-form")!.addEventListener("submit", e => { e.preventDefault(); void createAchievement(); });
   document.querySelector<HTMLFormElement>("#condition-form")!.addEventListener("submit", e => { e.preventDefault(); void createCondition(); });
   document.querySelector<HTMLInputElement>("#sheet-level")!.addEventListener("input", e => { const level = Math.max(1, Number((e.target as HTMLInputElement).value) || 1); document.querySelector<HTMLInputElement>("#sheet-prof")!.value = `+${proficiencyForLevel(level)}`; });
@@ -476,14 +550,16 @@ async function grantProgress(): Promise<void> {
 }
 async function createMission(): Promise<void> {
   try {
-    const recipients = (document.querySelector<HTMLSelectElement>("#mission-recipients")!).value as "all" | "selected";
-    if (recipients === "selected" && selectedRecipients.size === 0) throw new Error("Selecione participantes na seção de janela antes de usar seleção individual.");
-    const m: SystemMission = { id: id(), title: (document.querySelector<HTMLInputElement>("#mission-title")!).value.trim(), description: (document.querySelector<HTMLTextAreaElement>("#mission-description")!).value.trim(), difficulty: (document.querySelector<HTMLInputElement>("#mission-difficulty")!).value.trim(), deadline: (document.querySelector<HTMLInputElement>("#mission-deadline")!).value.trim(), objectives: (document.querySelector<HTMLTextAreaElement>("#mission-objectives")!).value.split("\n").map(x => x.trim()).filter(Boolean), rewards: (document.querySelector<HTMLTextAreaElement>("#mission-rewards")!).value.trim(), status: "DISPONÍVEL", recipients, recipientIds: recipients === "all" ? [] : [...selectedRecipients], createdAt: Date.now() };
+    // "TODOS" marcado = conjunto vazio (todos recebem); senão, os marcados.
+    const everyone = document.querySelector<HTMLInputElement>('[data-pick-all="mission"]')?.checked ?? true;
+    const recipients: "all" | "selected" = everyone ? "all" : "selected";
+    if (recipients === "selected" && missionRecipients.size === 0) throw new Error("Marque ao menos um participante nos DESTINATÁRIOS da missão.");
+    const m: SystemMission = { id: id(), title: (document.querySelector<HTMLInputElement>("#mission-title")!).value.trim(), description: (document.querySelector<HTMLTextAreaElement>("#mission-description")!).value.trim(), difficulty: (document.querySelector<HTMLInputElement>("#mission-difficulty")!).value.trim(), deadline: (document.querySelector<HTMLInputElement>("#mission-deadline")!).value.trim(), objectives: (document.querySelector<HTMLTextAreaElement>("#mission-objectives")!).value.split("\n").map(x => x.trim()).filter(Boolean), rewards: (document.querySelector<HTMLTextAreaElement>("#mission-rewards")!).value.trim(), status: "DISPONÍVEL", recipients, recipientIds: recipients === "all" ? [] : [...missionRecipients], createdAt: Date.now() };
     if (!m.title || !m.description) throw new Error("Preencha título e descrição da missão."); state.missions.push(m);
     const body = `${m.description}\n\nOBJETIVOS\n${m.objectives.map((x,i) => `${i+1}. ${x}`).join("\n") || "Sem objetivos detalhados."}\n\nRECOMPENSAS\n${m.rewards || "A definir"}`;
     const w: SystemWindow = { id: `mission-${m.id}`, title: m.title, category: "MISSÃO", body, theme: "gold", difficulty: m.difficulty, deadline: m.deadline, recipients: m.recipients, recipientIds: m.recipientIds, createdAt: Date.now(), durationSeconds: durationOf("#mission-duration"), closable: true, minimizedByDefault: false, pinned: true };
     state.windows = state.windows.filter(x => x.id !== w.id).concat(w); state.history.push({ id: id(), kind: "MISSÃO", title: m.title, message: "Nova missão publicada", createdAt: Date.now() });
-    await writeState(); await publishWindow(w); (document.querySelector<HTMLFormElement>("#mission-form")!).reset(); render(); toast("Missão publicada na HUD.");
+    await writeState(); await publishWindow(w); (document.querySelector<HTMLFormElement>("#mission-form")!).reset(); missionRecipients.clear(); render(); toast("Missão publicada na HUD.");
   } catch (e) { toast(e instanceof Error ? e.message : "Falha ao criar missão", true); }
 }
 async function createAchievement(): Promise<void> {
@@ -533,20 +609,88 @@ function loadSheet(): void {
 }
 function toast(message: string, error = false): void { let node = document.querySelector<HTMLDivElement>("#toast"); if (!node) { node = document.createElement("div"); node.id = "toast"; document.body.append(node); } node.textContent = message; node.className = error ? "toast error" : "toast visible"; window.setTimeout(() => node?.classList.remove("visible", "error"), 3500); }
 async function loadPlayers(): Promise<void> {
-  const [list, selfId, selfName, selfRole] = await Promise.all([OBR.party.getPlayers(), OBR.player.getId(), OBR.player.getName(), OBR.player.getRole()]);
+  // Cada uma destas chamadas é uma mensagem para o Owlbear e pode estourar o
+  // timeout de 5 s do SDK; `retry` repete antes de desistir.
+  const [list, selfId, selfName] = await Promise.all([
+    retry(() => OBR.party.getPlayers(), 3, 400),
+    retry(() => OBR.player.getId(), 3, 400),
+    retry(() => OBR.player.getName(), 2, 300).catch(() => ""),
+  ]);
   myPlayerId = selfId;
   const others = list.map((player) => {
     const storedName = (player.metadata as Record<string, unknown> | undefined)?.[PLAYER_NAME_KEY];
     return { id: player.id, name: typeof storedName === "string" && storedName.trim() ? storedName.trim() : player.name || "Jogador", role: player.role };
   });
-  players = [{ id: selfId, name: selfName.trim() || (selfRole === "GM" ? "Mestre" : "Você"), role: selfRole }, ...others.filter((player) => player.id !== selfId)];
+  players = [{ id: selfId, name: selfName.trim() || (isGM ? "Mestre" : "Você"), role: isGM ? "GM" : "PLAYER" }, ...others.filter((player) => player.id !== selfId)];
 }
+/**
+ * Papel do participante com cache local.
+ *
+ * O Owlbear pode demorar mais que os 5 s de timeout do SDK para responder
+ * `OBR_PLAYER_GET_ROLE` (visto na prática: a central morria com "Não foi
+ * possível iniciar o Sistema"). Fluxo: cache local → SDK com novas tentativas
+ * → (se tudo falhar) tela de reconexão com tentativas automáticas.
+ */
+const ROLE_CACHE_KEY = "com.projetosistema.owlbear/role";
+
+function cachedRole(): string {
+  try {
+    return localStorage.getItem(ROLE_CACHE_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+function cacheRole(role: string): void {
+  try {
+    localStorage.setItem(ROLE_CACHE_KEY, role);
+  } catch {
+    // Sem cache: a próxima abertura pergunta de novo ao SDK.
+  }
+}
+
+async function resolveRole(): Promise<boolean> {
+  const role = await retry(() => OBR.player.getRole(), 5, 500);
+  rememberRole(role);
+  cacheRole(role);
+  return role === "GM";
+}
+
+/** Confirma em segundo plano o papel vindo do cache e corrige a tela se mudou. */
+async function verifyRole(): Promise<void> {
+  try {
+    const role = await retry(() => OBR.player.getRole(), 3, 600);
+    rememberRole(role);
+    cacheRole(role);
+    const gm = role === "GM";
+    if (gm !== isGM) {
+      isGM = gm;
+      render();
+    }
+  } catch {
+    // Segue com o papel em cache; nada aqui pode travar a central.
+  }
+}
+
+let listenersBound = false;
+let retryBootTimer = 0;
+
 async function initialize(): Promise<void> {
-  isGM = (await OBR.player.getRole()) === "GM";
+  const known = cachedRole();
+  if (known === "GM" || known === "PLAYER") {
+    isGM = known === "GM";
+    rememberRole(known);
+  } else {
+    isGM = await resolveRole();
+  }
   state = await readRoomState();
   await loadPlayers();
   startDiagnostics(myPlayerId);
   render();
+  if (known) void verifyRole();
+
+  if (listenersBound) return;
+  listenersBound = true;
 
   if (isGM) {
     // Preserva integralmente os dados existentes da sala; a inicialização não
@@ -578,11 +722,37 @@ window.setTimeout(() => {
   if (status) status.textContent = "Sem resposta do Owlbear. Abra a extensão pelo ícone dela dentro da sala.";
 }, 6000);
 
-OBR.onReady(() => {
+/**
+ * Tela de reconexão.
+ *
+ * Em vez de uma parede sem saída ("Não foi possível iniciar o Sistema"), o
+ * painel explica que o Owlbear não respondeu a tempo, oferece TENTAR AGORA e
+ * repete sozinho a cada 2,5 s até conseguir.
+ */
+function renderStartFailure(message: string): void {
+  app.innerHTML = `<main><section class="panel start-fail">
+      <div class="status-line"><i></i> RECONECTANDO AO OWLBEAR</div>
+      <h2>O Owlbear não respondeu a tempo</h2>
+      <p>${escapeHtml(message)}</p>
+      <p class="hint">Isso costuma acontecer logo depois de abrir o painel ou com muitas janelas abertas. Tentando de novo automaticamente…</p>
+      <button type="button" class="primary" id="retry-init">TENTAR AGORA</button>
+    </section></main>`;
+  document.querySelector<HTMLButtonElement>("#retry-init")?.addEventListener("click", () => boot());
+  if (!retryBootTimer) {
+    retryBootTimer = window.setTimeout(() => {
+      retryBootTimer = 0;
+      boot();
+    }, 2500);
+  }
+}
+
+function boot(): void {
   void initialize().catch((error) => {
     const message = error instanceof Error ? error.message : "Erro desconhecido";
     recordError(message);
     console.error("Sistema: falha ao iniciar a central.", error);
-    app.innerHTML = `<main><section class="panel"><h2>Não foi possível iniciar o Sistema</h2><p>${escapeHtml(message)}</p><p class="hint">Abra o DIAGNÓSTICO abaixo ou o console do navegador para ver o detalhe.</p></section></main>`;
+    renderStartFailure(message);
   });
-});
+}
+
+OBR.onReady(() => boot());

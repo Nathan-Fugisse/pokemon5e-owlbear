@@ -1,4 +1,4 @@
-# Sistema RPG — Owlbear Rodeo 2.4.4
+# Sistema RPG — Owlbear Rodeo 2.5.0
 
 Extensão de Sistema RPG inspirada em interfaces de anime/manhwa.
 
@@ -20,6 +20,9 @@ Extensão de Sistema RPG inspirada em interfaces de anime/manhwa.
 - `background.html` → `src/background.ts`: abre a HUD, registra o botão STATUS e mantém o batimento.
 - `hud.html` → `src/hud/main.ts`: camada visual sobre o tabuleiro (somente leitura).
 - `status.html` → `src/status/main.ts`: ficha interativa do jogador.
+- **2.5.0** — seletor de participantes dentro do formulário (missões), inicialização que sobrevive ao timeout
+  do SDK (`OBR_PLAYER_GET_ROLE`), leitura de metadados com novas tentativas e fechamento da janela de ficha em
+  duas vias (modal + processo de fundo).
 - `src/shared/*`: contrato de dados, sala, aberturas de janela, formatação e notificações.
 
 ## Desenvolvimento
