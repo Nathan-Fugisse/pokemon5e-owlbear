@@ -32,15 +32,24 @@ export async function openHud(): Promise<void> {
 
 /** Janela interativa da ficha (botão STATUS). Recebe cliques normalmente. */
 export async function openStatus(): Promise<void> {
-  await closeQuietly(STATUS_MODAL_ID);
-  await OBR.modal.open({
+  const modal = {
     id: STATUS_MODAL_ID,
     url: "/status.html",
     width: 430,
     height: 620,
     hideBackdrop: true,
     hidePaper: true,
-  });
+  };
+  await closeQuietly(STATUS_MODAL_ID);
+  try {
+    await OBR.modal.open(modal);
+  } catch (error) {
+    // Alguns clientes aceitam apenas uma janela por extensão: libera a HUD
+    // antes de abrir a ficha (o batimento a reabre quando o jogador fechar).
+    console.warn("Sistema: abrindo a ficha depois de liberar a HUD.", error);
+    await closeQuietly(HUD_MODAL_ID);
+    await OBR.modal.open(modal);
+  }
 }
 
 export async function closeStatus(): Promise<void> {
