@@ -10,6 +10,32 @@ Nada do conteúdo da campanha (atributos, PV/PE/Mana, missões, conquistas, cond
 
 ---
 
+## 0. Convenção deste projeto (vale da 2.4.1 em diante)
+
+Toda alteração publicada segue três passos obrigatórios:
+
+1. **Versão atualizada** em `package.json` (fonte da verdade), `package-lock.json`, `public/manifest.json` e `api/health.ts`.
+2. **Registro neste documento**: o que mudou, por que mudou e qual trecho do código executa a nova lógica (com uma linha nova no histórico de versões, no fim do arquivo).
+3. **Build validado** (`npm run check` e `npm run build`) antes de publicar.
+
+A partir da 2.4.1 a interface **não repete mais o número da versão escrito à mão**. `vite.config.ts` injeta `__APP_VERSION__` a partir de `npm_package_version` (o npm define essa variável ao rodar `npm run build` / `npm run dev`) e `src/shared/version.ts` expõe `APP_VERSION`:
+
+```ts
+// vite.config.ts
+declare const process: { env: Record<string, string | undefined> };
+const version = process.env.npm_package_version ?? "0.0.0";
+
+export default defineConfig({ define: { __APP_VERSION__: JSON.stringify(version) } });
+
+// src/shared/version.ts
+declare const __APP_VERSION__: string;
+export const APP_VERSION: string = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : "dev";
+```
+
+O rodapé da central (`V${APP_VERSION}`) e o cabeçalho da ficha (`CONEXÃO DIRETA COM A SALA · v…`) passam a acompanhar o `package.json` sozinhos. Antes, o rodapé dizia `V2.3.6` mesmo quando o código já era outro — a tela mentia sobre o que estava publicado.
+
+---
+
 ## 1. Arquitetura depois da correção
 
 ```text
@@ -389,7 +415,8 @@ Com isso o jogador recebe o pop-up "FICHA ATUALIZADA" e vê a ficha permanenteme
 | `src/status/main.ts` + `src/status/style.css` + `status.html` | **novos** — ficha interativa do jogador. |
 | `src/admin/main.ts` | Central do jogador reescrita, ficha persistente, reenvio, teste de pop-up, `loadSheet()` seguro, `initialize()` unificado. |
 | `src/admin/style.css` | Estilos da ficha na central, avisos recentes e prévia do pop-up. |
-| `vite.config.ts` | `status.html` como quinta entrada de build. |
+| `src/shared/version.ts` | **novo** — expõe `APP_VERSION` injetada pelo Vite (2.4.1). |
+| `vite.config.ts` | `status.html` como quinta entrada de build e `define: __APP_VERSION__` a partir do `package.json` (2.4.1). |
 | `public/status-icon.svg` | **novo** — ícone do botão STATUS. |
 | `public/manifest.json`, `package.json`, `api/health.ts` | Versão 2.4.0 e descrição. |
 | `.gitignore` | **novo** — `node_modules/`, `dist/`, `.vercel/`. |
@@ -416,3 +443,13 @@ Com isso o jogador recebe o pop-up "FICHA ATUALIZADA" e vê a ficha permanenteme
 - A seleção de destinatários filtra a **exibição**; os metadados da sala são compartilhados, então não é um mecanismo de sigilo.
 - O estado da sala tem limite prático de 24 KB; por isso a fila de notificações é curta e podada automaticamente.
 - O limite de EXP por nível continua sob controle do mestre (não há fórmula automática).
+
+---
+
+## 9. Histórico de versões
+
+| Versão | O que entrou |
+|---|---|
+| **2.4.1** | Versão da interface passou a ser injetada pelo Vite (`__APP_VERSION__` ← `npm_package_version`), com `src/shared/version.ts` e uso no rodapé da central e no cabeçalho da ficha. Convenção de versionamento + changelog documentada neste arquivo (seção 0). |
+| **2.4.0** | Pop-ups do Sistema no estilo manhwa/Solo Leveling; batimento e reabertura automática da HUD; fila de notificações nos metadados; botão **STATUS** na barra de ferramentas; janela interativa `status.html`; fichas e progressão persistentes; fim do bloqueio permanente por ID; reenvio de ficha; `loadSheet()` seguro; prévia e botão de teste do pop-up; `.gitignore`. |
+| 2.3.6 | Versão anterior: notificações dependiam de uma HUD sempre aberta, botão de status sem elemento correspondente e ficha expirando em 7 s. |

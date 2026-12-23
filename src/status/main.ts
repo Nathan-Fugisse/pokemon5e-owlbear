@@ -2,6 +2,7 @@ import OBR from "@owlbear-rodeo/sdk";
 import { readRoomState } from "../shared/room";
 import { openHud, closeStatus } from "../shared/hud";
 import { ABILITY_KEYS, ABILITY_LABELS, abilityValue, escapeHtml, findSheet, occupationsOf, percentOf } from "../shared/format";
+import { APP_VERSION } from "../shared/version";
 import { ROOM_KEY, STATUS_ALIVE_CHANNEL, type CharacterSheet, type RoomState } from "../shared/types";
 import "./style.css";
 
@@ -62,7 +63,7 @@ function render(): void {
       <header>
         <div class="title-block">
           <span class="system-kicker">⸢ SISTEMA ⸥ · FICHA DO PERSONAGEM</span>
-          <span class="system-sub">CONEXÃO DIRETA COM A SALA</span>
+          <span class="system-sub">CONEXÃO DIRETA COM A SALA · v${escapeHtml(APP_VERSION)}</span>
         </div>
         <button type="button" class="close" id="close-status" aria-label="Fechar ficha">×</button>
       </header>

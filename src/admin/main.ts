@@ -3,6 +3,7 @@ import { readRoomState, writeRoomState } from "../shared/room";
 import { openHud, openStatus } from "../shared/hud";
 import { noticeKindLabel, pruneNotices } from "../shared/notices";
 import { ABILITY_KEYS, ABILITY_LABELS, abilityValue, escapeHtml, findSheet, occupationsOf, percentOf, sheetWindow, sheetWindowFor } from "../shared/format";
+import { APP_VERSION } from "../shared/version";
 import { BROADCAST_CHANNEL, EMPTY_STATE, PLAYER_NAME_KEY, proficiencyForLevel, type AbilityKey, type CharacterSheet, type InventoryItem, type RoomState, type SystemAchievement, type SystemBroadcast, type SystemCondition, type SystemMission, type SystemNotice, type SystemWindow, type WindowCategory, type WindowTheme } from "../shared/types";
 import "./style.css";
 
@@ -126,7 +127,7 @@ function render(): void {
     <section class="panel"><div class="section-heading"><h3>CONDIÇÕES / EFEITOS</h3><span class="chip">ESTADOS</span></div><form id="condition-form" class="form"><label>CONDIÇÃO<input id="condition-name" maxlength="60" placeholder="Envenenado, queimando, fortalecido..." required/></label><label>EFEITO / DESCRIÇÃO<textarea id="condition-description" maxlength="500" rows="2" required></textarea></label><label>DURAÇÃO DO EFEITO<input id="condition-duration" maxlength="50" placeholder="2 rodadas / até descanso"/></label><label>TEMPO DA JANELA (SEGUNDOS)<input id="condition-window-duration" type="number" min="1" max="3600" value="7"/></label><label>APLICAR A<select id="condition-player" required>${playerOptions}</select></label><button class="primary" type="submit">APLICAR CONDIÇÃO</button></form><div class="window-list">${conditions}</div></section>
     <section class="panel"><div class="section-heading"><h3>INVENTÁRIO / ITENS</h3><span class="chip">DISTRIBUIR ITEM</span></div><form id="inventory-form" class="form"><label>PARTICIPANTE<select id="inventory-player" required>${playerOptions}</select></label><label>NOME DO ITEM<input id="inventory-name" maxlength="80" required/></label><div class="two"><label>QUANTIDADE<input id="inventory-quantity" type="number" min="1" value="1" required/></label><label>DETALHES<input id="inventory-description" maxlength="300" placeholder="Raridade, efeito, observação..."/></label></div><button class="primary" type="submit">ENTREGAR ITEM E NOTIFICAR</button></form><div class="window-list">${inventoryRows}</div></section>
     <section class="panel"><div class="section-heading"><h3>HISTÓRICO DO SISTEMA</h3><span class="chip">ÚLTIMOS EVENTOS</span></div><div class="window-list">${history}</div></section>
-    <section class="panel"><div class="section-heading"><h3>JANELAS PUBLICADAS</h3><span class="chip">${state.windows.length}/30</span></div><div class="window-list">${windowRows}</div></section><footer>SISTEMA · OWLBEAR RODEO · V2.4.0</footer></main>`);
+    <section class="panel"><div class="section-heading"><h3>JANELAS PUBLICADAS</h3><span class="chip">${state.windows.length}/30</span></div><div class="window-list">${windowRows}</div></section><footer>SISTEMA · OWLBEAR RODEO · V${APP_VERSION}</footer></main>`);
   bindEvents();
 }
 function bindEvents(): void {

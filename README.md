@@ -1,4 +1,4 @@
-# Sistema RPG — Owlbear Rodeo 2.4.0
+# Sistema RPG — Owlbear Rodeo 2.4.1
 
 Extensão de Sistema RPG inspirada em interfaces de anime/manhwa.
 
@@ -31,7 +31,11 @@ Conecte o repositório ao Vercel. O `vercel.json` define `npm run build` e `dist
 Cadastre no Owlbear a URL pública do `manifest.json` (na raiz publicada, `/manifest.json`).
 
 ## Documentação técnica
-- `LOGICA-DAS-CORRECOES.md`: explicação completa das correções da versão 2.4.0 (pop-ups, botão de status e fichas).
+- `LOGICA-DAS-CORRECOES.md`: arquitetura, lógica de cada correção e **histórico de versões**.
+
+## Versionamento
+Toda alteração publicada atualiza a versão em `package.json`, `package-lock.json`, `public/manifest.json` e `api/health.ts`, e ganha uma entrada em `LOGICA-DAS-CORRECOES.md`.
+A interface lê a versão automaticamente do `package.json` (Vite `define` + `src/shared/version.ts`), então não existe número escrito à mão na tela.
 
 ## Observações
 A quantidade de EXP necessária para subir de nível não é automatizada nesta versão: o Mestre concede EXP e controla o nível, evitando impor uma fórmula de progressão não definida pela campanha.
