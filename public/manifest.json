@@ -1,8 +1,8 @@
 {
   "name": "Sistema",
-  "version": "2.3.6",
+  "version": "2.4.1",
   "manifest_version": 1,
-  "description": "Sistema RPG holográfico com fichas, progressão, missões e inventário para Owlbear Rodeo.",
+  "description": "Sistema RPG holográfico com fichas, progressão, missões e inventário. Pop-ups do Sistema estilo manhwa e ficha interativa do jogador.",
   "author": "Nathan-Fugisse",
   "icon": "/icon.svg",
   "background_url": "/background.html",
