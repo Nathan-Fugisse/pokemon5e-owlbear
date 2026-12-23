@@ -47,6 +47,12 @@ export interface SystemWindow {
 
 export interface CharacterSheet {
   playerId: string;
+  /**
+   * Nome do participante no momento em que o mestre salvou a ficha.
+   * Serve de segunda via para achar a ficha: se o Owlbear trocar o id do
+   * jogador (reconexão, reentrada na sala), o vínculo por nome continua valendo.
+   */
+  playerName?: string;
   characterName: string;
   level: number;
   experience?: number;

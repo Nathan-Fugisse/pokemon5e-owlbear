@@ -129,3 +129,14 @@
 }
 .mini-card strong { font: 800 14px 'Orbitron', 'Rajdhani', sans-serif; color: #fff; overflow-wrap: anywhere; }
 .mini-card .window-body-mini { color: #d8f2ff; }
+
+/* Falha de gravação nos metadados: fica na tela até uma gravação dar certo. */
+.save-banner {
+  margin: 0 0 14px; padding: 10px 14px;
+  font: 800 10.5px 'Rajdhani', sans-serif; letter-spacing: 1.6px; text-transform: uppercase;
+  color: #ffe3e8; background: #3b0a17; border: 1px solid #ff7d97;
+}
+.sheet-empty-meta {
+  margin: 10px 0 0; font: 800 9px 'Rajdhani', sans-serif; letter-spacing: 1.6px;
+  text-transform: uppercase; color: #6ce7ff;
+}

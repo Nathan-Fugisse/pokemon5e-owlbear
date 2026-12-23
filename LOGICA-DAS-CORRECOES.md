@@ -406,13 +406,13 @@ Com isso o jogador recebe o pop-up "FICHA ATUALIZADA" e vê a ficha permanenteme
 |---|---|
 | `src/shared/types.ts` | `notices` no estado, `persistent` nas janelas, `recipientIds` nas notificações, canais de batimento, IDs de modal/ação. |
 | `src/shared/notices.ts` | **novo** — duração, prazo, destinatários e poda das notificações; **2.4.3** — `categoryGlyph()` compartilhado com a HUD. |
-| `src/shared/format.ts` | **novo** — `escapeHtml`, atributos, `percentOf`, corpo e janela da ficha. |
+| `src/shared/format.ts` | **novo** — `escapeHtml`, atributos, `percentOf`, corpo e janela da ficha; **2.4.4** — `findSheet()` com segunda via por nome e `normalizeName()`. |
 | `src/shared/room.ts` | Migração tolerante, poda de notificações, espelho em memória do que foi gravado. |
 | `src/shared/hud.ts` | `openHud()` idempotente, `openStatus()`/`closeStatus()`. |
 | `src/background.ts` | Batimento da HUD, reabertura automática, botão STATUS na toolbar, reação a notificações. |
 | `src/hud/main.ts` | **2.4.3** — construtor único `card()` para pop-ups, janelas e fichas; `windowCard()`/`sheetCardBody()`; glifo por categoria vindo de `categoryGlyph()`. Antes: dedupe, pilhas separadas, janelas persistentes. |
 | `src/hud/style.css` | **2.4.3** — reescrito sobre a base `.sys-*` (card único, scan, badge, drain, mini-ficha, temas por variável). Antes: visual manhwa só do pop-up. |
-| `src/status/main.ts` + `src/status/style.css` + `status.html` | **novos** — ficha interativa do jogador; **2.4.3** — badge em losango e kicker no mesmo padrão dos cards da HUD. |
+| `src/status/main.ts` + `src/status/style.css` + `status.html` | **novos** — ficha interativa do jogador; **2.4.3** — badge em losango; **2.4.4** — vínculo por nome, estado vazio explicativo, **ATUALIZAR** e lista de fichas para o mestre. |
 | `src/admin/main.ts` | **2.4.3** — JANELAS ATIVAS em mini-card (badge + kicker + corpo). Antes: central reescrita, ficha persistente, reenvio, teste de pop-up, `loadSheet()` seguro, `initialize()` unificado. |
 | `src/admin/style.css` | Estilos da ficha na central, avisos recentes e prévia do pop-up. |
 | `src/shared/version.ts` | **novo** — expõe `APP_VERSION` injetada pelo Vite (2.4.1). |
@@ -711,10 +711,76 @@ As classes antigas (`.window-frame`, `.window-header`, `.window-category`, `.not
 
 ---
 
-## 11. Histórico de versões
+## 11. Versão 2.4.4 — “a ficha não está indo pra cá”
+
+### 11.1 O sintoma
+
+A janela **STATUS** (`status.html`, aberta pelo botão da barra de ferramentas ou por **ABRIR FICHA EM JANELA**) mostrava `SEM FICHA REGISTRADA` mesmo depois de o mestre salvar a ficha — e não havia como saber *por quê*: a tela não dizia se a sala tinha fichas, para quem estavam salvas nem qual id o jogador tinha.
+
+### 11.2 Como o vínculo ficha ↔ jogador funcionava
+
+1. O mestre escolhe um participante em **PARTICIPANTE** e salva; a ficha é gravada em `characterSheets` com `playerId` = id do Owlbear daquele participante.
+2. A janela de Status, ao abrir, faz `OBR.player.getId()` e procura `sheet.playerId === playerId` (`findSheet()` em `src/shared/format.ts`).
+3. Se não houver **igualdade exata de id**, a janela cai no texto vazio — sem distinguir “o mestre não salvou” de “salvou para outro id”.
+
+O id do participante é do Owlbear: ele muda quando o jogador sai e volta para a sala por outro caminho, quando entra em outro navegador ou quando o mestre recarrega o convite. Nesses casos a ficha **existe na sala, mas perde o dono** — exatamente o sintoma relatado.
+
+### 11.3 O que mudou
+
+**a) Segunda via de vínculo: o nome.**
+`CharacterSheet` ganhou `playerName` (gravado por `saveSheet()` a partir da lista de participantes) e `findSheet()` passou a aceitar o nome:
+
+```ts
+export function findSheet(state, playerId, playerName?) {
+  const sheets = state?.characterSheets ?? [];
+  if (playerId) {
+    const byId = sheets.find((sheet) => sheet?.playerId === playerId);
+    if (byId) return byId;                 // caminho normal
+  }
+  const wanted = normalizeName(playerName); // sem caixa/acentos/espaços
+  if (!wanted) return undefined;
+  return sheets.find((sheet) => normalizeName(sheet?.playerName) === wanted);
+}
+```
+
+A janela de Status passou a chamar `findSheet(state, playerId, playerName)` com `OBR.player.getName()`.
+
+**b) A janela explica o próprio vazio.**
+Em vez de um texto genérico, o estado vazio mostra *quem você é* e *o que existe na sala*:
+
+| Situação | O que a janela diz |
+|---|---|
+| Nenhuma ficha na sala | “A sala ainda não tem nenhuma ficha salva” + `VOCÊ: nome · id abcd1234 · FICHAS NA SALA: 0`. |
+| Fichas existem, mas nenhuma é sua | Lista as fichas salvas e pede para o mestre salvar de novo escolhendo o seu nome. |
+| Você é o mestre | Explica que a janela mostra a ficha do participante e lista as fichas salvas (com o dono de cada uma). |
+
+**c) Botão ATUALIZAR.**
+`refresh()` relê `readRoomState()` e `OBR.party.getPlayers()` e redesenha o painel — o jogador não precisa mais fechar e reabrir a janela para ver uma ficha salva depois que ela abriu. A lista do mestre também acompanha `OBR.party.onChange`.
+
+**d) Falha de gravação deixou de ser invisível.**
+O erro de `writeRoomState()` (por exemplo, o limite de 24 KB dos metadados) aparecia só em um `toast` que sumia em segundos. Agora:
+
+- `writeState()` envolve **todas** as gravações da central e, quando falha, fixa uma faixa vermelha no topo: `NÃO FOI POSSÍVEL SALVAR NA SALA: <motivo>`, que só desaparece quando uma gravação dá certo;
+- o painel **DIAGNÓSTICO** ganhou a linha `GRAVAÇÃO` (`ok` ou `FALHOU — motivo`) e passou a listar as fichas salvas com o dono de cada uma (`Personagem→participante`);
+- a lista de fichas na central mostra também os 8 primeiros caracteres do `playerId`, para comparar com o id exibido na janela do jogador.
+
+Isso fecha a dúvida que gerou o relato: se a ficha chegou à sala, a janela do jogador mostra o motivo de não estar vinculada; se não chegou, a central avisa que a gravação falhou.
+
+### 11.4 Como testar a 2.4.4
+
+1. `npm install` → `npm run check` → `npm run build` (deve imprimir `manifest OK — versão 2.4.4`).
+2. Como mestre, salve uma ficha para um participante. A central deve manter `FICHA …` na lista e o pop-up **FICHA ATUALIZADA** deve aparecer no jogador.
+3. No jogador, abra **STATUS**: a ficha completa aparece. Se não aparecer, a própria janela mostra `VOCÊ: … · FICHAS NA SALA: N` e a lista de fichas — use **ATUALIZAR** antes de qualquer outra coisa.
+4. No mestre, abra **STATUS**: a janela agora explica que ela é do participante e lista as fichas salvas.
+5. Central → **DIAGNÓSTICO**: confira `GRAVAÇÃO ok` e a linha `FICHAS` com os donos.
+
+---
+
+## 12. Histórico de versões
 
 | Versão | O que entrou |
 |---|---|
+| **2.4.4** | **Ficha que não chegava ao jogador**: `findSheet()` passou a aceitar o nome quando o id do participante muda (`CharacterSheet.playerName`, gravado por `saveSheet()`); a janela de Status e o painel MEU STATUS mostram quem você é, quantas fichas a sala tem e a quais participantes elas pertencem, com botão **ATUALIZAR**; falhas de `writeRoomState()` (limite de 24 KB) agora ficam fixas em uma faixa vermelha na central e na linha `GRAVAÇÃO` do DIAGNÓSTICO, em vez de só em um toast passageiro. |
 | **2.4.3** | **Visual unificado**: um único construtor de card (`card()` em `src/hud/main.ts`) desenha pop-ups, janelas e fichas com as mesmas classes `.sys-card/.sys-frame/.sys-scan/.sys-badge/.sys-copy/.sys-kicker/.sys-title/.sys-body/.sys-meta/.sys-drain/.sys-close`; cor por variável (`--accent`/`--accent-soft`/`--panel-*`) trocada por tema, tipo de aviso ou cor personalizada; ficha vira card de atributos (PV/PE/MANA + seis atributos + nível/classe/ocupações); glifo por categoria centralizado em `categoryGlyph()` (`src/shared/notices.ts`); central do jogador e janela de Status adotam o mesmo idioma; `src/hud/style.css` reescrito sobre a base `.sys-*`, com varredura, glitch e `prefers-reduced-motion`. |
 | **2.4.2** | **Corrige o bloqueio de carregamento**: `description` com 89 caracteres (o limite do Owlbear é 128; a 2.4.1 publicou 133 e a extensão passou a ser recusada). Adiciona o validador `scripts/check-manifest.mjs` dentro de `check`/`build`, CORS em todas as rotas, tela de boot no `index.html`, reabertura de HUD conservadora (25 s / 15 s / 2 tentativas), seção JANELAS ATIVAS na central do jogador e painel de DIAGNÓSTICO com TESTAR HUD/COPIAR. |
 | **2.4.1** | Versão da interface passou a ser injetada pelo Vite (`__APP_VERSION__` ← `npm_package_version`), com `src/shared/version.ts` e uso no rodapé da central e no cabeçalho da ficha. Convenção de versionamento + changelog documentada neste arquivo (seção 0). *Regressão:* a descrição do manifest foi para 133 caracteres e estourou o limite de 128 do Owlbear — corrigida na 2.4.2. |

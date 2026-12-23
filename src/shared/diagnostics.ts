@@ -85,6 +85,8 @@ export interface DiagnosticsInput {
   role: string;
   playerId: string;
   state: RoomState | undefined;
+  /** Motivo da última gravação que falhou (vazio quando está tudo gravado). */
+  saveError?: string;
 }
 
 /** Relatório em texto puro: aparece no painel e pode ser copiado para suporte. */
@@ -104,10 +106,11 @@ export function diagnosticsReport(input: DiagnosticsInput): string {
     `PARTICIPANTE ${input.playerId || "(desconhecido)"}`,
     `SALA        ${kb} KB / ${limit} KB (${percent}%)`,
     `JANELAS     ${state?.windows?.length ?? 0}`,
-    `FICHAS      ${state?.characterSheets?.length ?? 0}`,
+    `FICHAS      ${state?.characterSheets?.length ?? 0}${(state?.characterSheets ?? []).length ? ` (${(state?.characterSheets ?? []).map((sheet) => `${sheet.characterName}→${(sheet.playerName || sheet.playerId).slice(0, 8)}`).join(", ")})` : ""}`,
     `AVISOS      ${state?.notices?.length ?? 0}`,
     `HUD         ${label(hudStatus())}`,
     `FICHA       ${label(statusSheetStatus())}`,
+    `GRAVAÇÃO    ${input.saveError ? `FALHOU — ${input.saveError}` : "ok (última gravação nos metadados)"}`,
     `ÚLTIMO ERRO ${error}`,
   ].join("\n");
 }
