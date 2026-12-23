@@ -74,3 +74,25 @@
 .system-preview.kind-reward .preview-kicker{color:#ffdc8a}
 @keyframes preview-in{from{opacity:0;transform:translateY(-14px) scale(.96)}to{opacity:1;transform:none}}
 @keyframes preview-out{to{opacity:0;transform:translateY(-10px) scale(.97)}}
+
+/* ------------------------------------------------------------------ */
+/* Boot: aparece antes de a central renderizar (evita tela vazia)      */
+/* ------------------------------------------------------------------ */
+.boot{display:grid;place-items:center;gap:10px;min-height:100vh;padding:28px;text-align:center}
+.boot-mark{width:66px;height:66px;display:grid;place-items:center;border:1px solid #66dfff;color:#9eeaff;
+  font:800 38px 'Orbitron','Rajdhani',sans-serif;clip-path:polygon(15% 0,85% 0,100% 15%,100% 85%,85% 100%,15% 100%,0 85%,0 15%);
+  background:#0c4774;box-shadow:0 0 26px #1a9fff66;animation:boot-pulse 1.8s ease-in-out infinite}
+.boot h1{margin:6px 0 0;font:800 24px 'Orbitron','Rajdhani',sans-serif;letter-spacing:4px}
+.boot-status{font:700 12px 'Rajdhani';letter-spacing:1.6px;color:#8cecff}
+.boot-hint{max-width:420px;margin:2px 0 0;font:600 12.5px/1.45 'Rajdhani';color:#7da9c8}
+@keyframes boot-pulse{0%,100%{opacity:.75}50%{opacity:1}}
+
+/* ------------------------------------------------------------------ */
+/* Painel de diagnóstico                                               */
+/* ------------------------------------------------------------------ */
+.diag-body{margin:0 0 10px;padding:11px 12px;background:#061a2b;border:1px solid #1d5279;
+  font:600 11.5px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#b9e6ff;
+  white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
+.diag-actions{display:flex;flex-wrap:wrap;gap:7px}
+.diag-actions .mini{flex:1 1 auto;min-width:92px}
+.window-body-mini{white-space:pre-wrap;font-size:11px!important;color:#a9c8da!important}

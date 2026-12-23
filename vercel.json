@@ -4,11 +4,15 @@
   "framework": "vite",
   "headers": [
     {
-      "source": "/manifest.json",
+      "source": "/(.*)",
       "headers": [
         { "key": "Access-Control-Allow-Origin", "value": "*" },
-        { "key": "Content-Type", "value": "application/json; charset=utf-8" }
+        { "key": "Access-Control-Allow-Methods", "value": "GET,HEAD,OPTIONS" }
       ]
+    },
+    {
+      "source": "/manifest.json",
+      "headers": [{ "key": "Content-Type", "value": "application/json; charset=utf-8" }]
     }
   ]
 }

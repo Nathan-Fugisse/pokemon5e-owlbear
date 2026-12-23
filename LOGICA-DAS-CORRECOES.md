@@ -16,7 +16,7 @@ Toda alteração publicada segue três passos obrigatórios:
 
 1. **Versão atualizada** em `package.json` (fonte da verdade), `package-lock.json`, `public/manifest.json` e `api/health.ts`.
 2. **Registro neste documento**: o que mudou, por que mudou e qual trecho do código executa a nova lógica (com uma linha nova no histórico de versões, no fim do arquivo).
-3. **Build validado** (`npm run check` e `npm run build`) antes de publicar.
+3. **Build validado** (`npm run check` e `npm run build`) antes de publicar. Desde a 2.4.2 esse passo inclui o **validador de manifest** (`npm run check:manifest`), que roda automaticamente dentro de `check` e de `build`.
 
 A partir da 2.4.1 a interface **não repete mais o número da versão escrito à mão**. `vite.config.ts` injeta `__APP_VERSION__` a partir de `npm_package_version` (o npm define essa variável ao rodar `npm run build` / `npm run dev`) e `src/shared/version.ts` expõe `APP_VERSION`:
 
@@ -416,6 +416,11 @@ Com isso o jogador recebe o pop-up "FICHA ATUALIZADA" e vê a ficha permanenteme
 | `src/admin/main.ts` | Central do jogador reescrita, ficha persistente, reenvio, teste de pop-up, `loadSheet()` seguro, `initialize()` unificado. |
 | `src/admin/style.css` | Estilos da ficha na central, avisos recentes e prévia do pop-up. |
 | `src/shared/version.ts` | **novo** — expõe `APP_VERSION` injetada pelo Vite (2.4.1). |
+| `scripts/check-manifest.mjs` | **novo** — valida o manifest nos limites do Owlbear antes do build (2.4.2). |
+| `src/shared/diagnostics.ts` | **novo** — batimentos, último erro e relatório de diagnóstico (2.4.2). |
+| `index.html` | Bloco de boot visível; aviso automático fora do Owlbear (2.4.2). |
+| `vercel.json` | CORS para todas as rotas, mantendo o `Content-Type` de JSON no manifest (2.4.2). |
+| `src/background.ts` | Reabertura de HUD conservadora: 25 s de tolerância, 2 tentativas, notificação não força (2.4.2). |
 | `vite.config.ts` | `status.html` como quinta entrada de build e `define: __APP_VERSION__` a partir do `package.json` (2.4.1). |
 | `public/status-icon.svg` | **novo** — ícone do botão STATUS. |
 | `public/manifest.json`, `package.json`, `api/health.ts` | Versão 2.4.0 e descrição. |
@@ -446,10 +451,202 @@ Com isso o jogador recebe o pop-up "FICHA ATUALIZADA" e vê a ficha permanenteme
 
 ---
 
-## 9. Histórico de versões
+## 9. Versão 2.4.2 — a extensão que parou de carregar
+
+### 9.1 O sintoma
+
+No Owlbear, o card da extensão aparecia como **“Unable to load extension”** e nada mais funcionava: sem popover, sem HUD, sem ficha. Ao mesmo tempo, tudo parecia certo no navegador:
+
+| Verificação no navegador | Resultado |
+|---|---|
+| `https://pokemon5e-owlbear.vercel.app/manifest.json` | 200, JSON válido, `version: 2.4.1` |
+| `https://pokemon5e-owlbear.vercel.app/icon.svg` | 200, ícone renderizando |
+| `https://pokemon5e-owlbear.vercel.app/assets/main-*.js` | 200, bundle novo publicado |
+| Deploy do Vercel | concluído, sem erro |
+
+Ou seja: **o problema não era o site, nem o código da extensão, nem CORS** — era o conteúdo de um campo do manifest.
+
+### 9.2 A causa
+
+Ao tentar recadastrar a extensão, o próprio Owlbear devolveu a mensagem exata:
+
+```text
+"description" length must be less than or equal to 128 characters long
+```
+
+Na 2.4.1 a descrição foi reescrita e ficou com **133 caracteres**:
+
+```json
+"description": "Sistema RPG holográfico com fichas, progressão, missões e inventário. Pop-ups do Sistema estilo manhwa e ficha interativa do jogador."
+```
+
+A 2.3.6 usava 88 caracteres e passava. O Owlbear valida o manifest por esquema **antes** de qualquer outra coisa: se um único campo viola um limite, a extensão inteira é recusada — ele nem tenta carregar `background.html` nem o popover. Por isso o sintoma parecia “quebrou tudo”.
+
+### 9.3 A correção
+
+```json
+"description": "Sistema RPG holográfico com fichas, atributos e pop-ups estilo manhwa para Owlbear Rodeo."
+```
+
+89 caracteres, 39 de folga em relação ao limite.
+
+### 9.4 A trava: validador de manifest no build
+
+Erro de um caractere não pode depender de olho humano. `scripts/check-manifest.mjs` roda antes de compilar:
+
+```jsonc
+// package.json
+"check:manifest": "node scripts/check-manifest.mjs --plain",
+"check": "npm run check:manifest && tsc --noEmit",
+"build": "npm run check:manifest && tsc --noEmit && vite build"
+```
+
+O que ele valida:
+
+| Regra | Por quê |
+|---|---|
+| JSON válido e campos obrigatórios (`name`, `version`, `manifest_version`, `author`, `icon`, `action`) | Manifest incompleto é recusado do mesmo jeito. |
+| `manifest_version === 1` | Único valor aceito hoje pelo Owlbear. |
+| `version` em `x.y.z` | O Owlbear compara versões para atualizar a extensão. |
+| **`description` ≤ 128 caracteres** | Foi exatamente esta a regressão da 2.4.1. |
+| `name` ≤ 50, `author` ≤ 50, `action.title` ≤ 32 | Limites preventivos (avisos, não erro). |
+| `icon`, `background_url`, `action.popover` apontam para arquivos existentes | URL quebrada também derruba o carregamento. |
+| versão do `manifest.json` igual à do `package.json` | Evita publicar 2.4.2 dizendo 2.4.1. |
+
+Saída real do validador nos dois cenários:
+
+```text
+manifest: INVÁLIDO — o Owlbear recusaria a extensão
+  ✗ "description" tem 133 caracteres; o Owlbear aceita no máximo 128.   → exit 1
+
+manifest OK — versão 2.4.2, descrição com 89/128 caracteres              → exit 0
+```
+
+Como esse passo está dentro de `npm run build` (que é o `buildCommand` do Vercel), um manifest inválido **falha o deploy** e o Vercel mantém a última versão boa no ar. Antes, o deploy “dava certo” e a extensão é que quebrava.
+
+### 9.5 CORS liberado em todas as rotas
+
+Antes o cabeçalho só existia em `/manifest.json`:
+
+```json
+{ "source": "/manifest.json", "headers": [{ "key": "Access-Control-Allow-Origin", "value": "*" }] }
+```
+
+Agora ele vale para qualquer rota (o `Content-Type` de JSON continua restrito ao manifest, para não estragar JS/CSS):
+
+```json
+{ "source": "/(.*)", "headers": [
+  { "key": "Access-Control-Allow-Origin", "value": "*" },
+  { "key": "Access-Control-Allow-Methods", "value": "GET,HEAD,OPTIONS" } ] }
+```
+
+Isso elimina a dúvida de CORS quando o Owlbear valida ícone ou outros recursos por `fetch`.
+
+### 9.6 Fim da “tela vazia” (boot visível)
+
+`index.html` deixou de ter `<div id="app"></div>` vazio. Agora existe um bloco de boot que **só desaparece quando a central renderiza de verdade**:
+
+```html
+<div id="app">
+  <main class="boot" id="boot">
+    <div class="boot-mark">M</div><h1>SISTEMA</h1>
+    <p class="boot-status" id="boot-status">Conectando à sala…</p>
+    <p class="boot-hint">Esta central só funciona dentro do Owlbear Rodeo…</p>
+  </main>
+</div>
+```
+
+E, se em 6 s o `OBR.onReady` não disparar (página aberta numa aba comum), o texto muda sozinho:
+
+```ts
+window.setTimeout(() => {
+  const boot = document.querySelector("#boot");
+  if (!boot) return;                       // a central já renderizou
+  document.querySelector("#boot-status").textContent = "Sem resposta do Owlbear…";
+}, 6000);
+```
+
+Antes, abrir a URL fora do Owlbear mostrava uma tela vazia — impossível distinguir “extensão quebrada” de “comportamento normal”.
+
+### 9.7 Reabertura da HUD conservadora
+
+A 2.4.0 tinha um batimento que reabria a HUD a cada 12 s e **também reabria à força a cada notificação**. Em clientes onde o batimento não chega, isso recarregava o modal em loop e derrubava janelas/pop-ups no meio da animação.
+
+| Constante | 2.4.0 | 2.4.2 |
+|---|---|---|
+| `HUD_STALE_MS` | 12 s | **25 s** |
+| `HUD_REOPEN_COOLDOWN_MS` | 6 s | **15 s** |
+| tentativas automáticas | 6 (+ forçadas por notificação) | **2**, e notificação nunca força |
+| guarda da ficha aberta | 8 s | 10 s |
+
+```ts
+async function ensureHud(startup = false): Promise<void> {
+  if (hudOpening) return;
+  if (Date.now() - lastStatusAlive < STATUS_GUARD_MS) return;   // ficha aberta
+  const alive = lastHudAlive > 0 && Date.now() - lastHudAlive < HUD_STALE_MS;
+  if (alive) return;
+  if (!startup && hudAttempts >= HUD_MAX_AUTO_ATTEMPTS) return;
+  ...
+}
+```
+
+A recuperação continua existindo (a HUD volta se cair), mas nunca às custas de piscar a tela.
+
+### 9.8 Modo seguro: metadados primeiro, broadcast como acelerador
+
+Janelas e avisos já eram lidos do estado da sala em toda mudança de metadados; o broadcast só antecipa a animação. A 2.4.2 deixa isso explícito e adiciona a rede de segurança na central do jogador:
+
+- **AVISOS DO SISTEMA** — últimos 4 avisos, mesmo com a HUD fechada;
+- **JANELAS ATIVAS** — as mesmas janelas que apareceriam sobre o tabuleiro (`persistent` ou ainda dentro do prazo), com título, categoria e corpo.
+
+```ts
+const mine = state.windows
+  .filter((item) => item.recipients === "all" || (item.recipientIds ?? []).includes(myPlayerId))
+  .filter(isActive);
+```
+
+Resultado: se a HUD não abrir por qualquer motivo, o jogador continua recebendo missões, fichas e avisos pela central.
+
+### 9.9 Painel de diagnóstico
+
+Novo módulo `src/shared/diagnostics.ts` + painel no fim da central, presente para mestre e jogador:
+
+```text
+VERSÃO       2.4.2
+PAPEL        MESTRE
+PARTICIPANTE 3f1c…
+SALA         6,4 KB / 24 KB (27%)
+JANELAS      3
+FICHAS       2
+AVISOS       1
+HUD          respondendo (há 2s)
+FICHA        nunca respondeu
+ÚLTIMO ERRO  nenhum erro capturado
+```
+
+Como funciona cada linha:
+
+- **SALA**: tamanho real do JSON do estado dividido pelo limite de 24 KB dos metadados — acima de 85% o painel avisa que faltará espaço para salvar.
+- **HUD / FICHA**: idade do último batimento recebido (`HUD_ALIVE_CHANNEL` / `STATUS_ALIVE_CHANNEL`), mostrando `respondendo`, `sem resposta (último: Xs)` ou `nunca respondeu`. É o teste que faltava para saber se o modal abriu de fato.
+- **ÚLTIMO ERRO**: capturado por `window.onerror` e `unhandledrejection`, além das falhas ao abrir HUD/ficha.
+- **ATUALIZAR / COPIAR**: regera o relatório e copia em texto puro para enviar em um relato.
+- **TESTAR HUD**: abre a HUD e, após 6 s, informa se ela respondeu — diagnóstico de “a HUD aparece?” em um clique.
+
+### 9.10 Como testar a 2.4.2
+
+1. `npm install` → `npm run check` → `npm run build` (o validador deve imprimir `manifest OK — versão 2.4.2`).
+2. Publique e reabra a extensão no Owlbear com a URL completa: `https://pokemon5e-owlbear.vercel.app/manifest.json`.
+3. Se aparecer erro de campo, o próprio Owlbear diz qual; rode `npm run check:manifest` para reproduzir localmente.
+4. Abra a central → fim da página → **DIAGNÓSTICO** → **TESTAR HUD**: deve passar de `nunca respondeu` para `respondendo`.
+5. Abra `https://SEU-DOMINIO/` numa aba comum: deve aparecer a tela de boot com “Sem resposta do Owlbear”, não uma tela vazia.
+
+---
+
+## 10. Histórico de versões
 
 | Versão | O que entrou |
 |---|---|
-| **2.4.1** | Versão da interface passou a ser injetada pelo Vite (`__APP_VERSION__` ← `npm_package_version`), com `src/shared/version.ts` e uso no rodapé da central e no cabeçalho da ficha. Convenção de versionamento + changelog documentada neste arquivo (seção 0). |
+| **2.4.2** | **Corrige o bloqueio de carregamento**: `description` com 89 caracteres (o limite do Owlbear é 128; a 2.4.1 publicou 133 e a extensão passou a ser recusada). Adiciona o validador `scripts/check-manifest.mjs` dentro de `check`/`build`, CORS em todas as rotas, tela de boot no `index.html`, reabertura de HUD conservadora (25 s / 15 s / 2 tentativas), seção JANELAS ATIVAS na central do jogador e painel de DIAGNÓSTICO com TESTAR HUD/COPIAR. |
+| **2.4.1** | Versão da interface passou a ser injetada pelo Vite (`__APP_VERSION__` ← `npm_package_version`), com `src/shared/version.ts` e uso no rodapé da central e no cabeçalho da ficha. Convenção de versionamento + changelog documentada neste arquivo (seção 0). *Regressão:* a descrição do manifest foi para 133 caracteres e estourou o limite de 128 do Owlbear — corrigida na 2.4.2. |
 | **2.4.0** | Pop-ups do Sistema no estilo manhwa/Solo Leveling; batimento e reabertura automática da HUD; fila de notificações nos metadados; botão **STATUS** na barra de ferramentas; janela interativa `status.html`; fichas e progressão persistentes; fim do bloqueio permanente por ID; reenvio de ficha; `loadSheet()` seguro; prévia e botão de teste do pop-up; `.gitignore`. |
 | 2.3.6 | Versão anterior: notificações dependiam de uma HUD sempre aberta, botão de status sem elemento correspondente e ficha expirando em 7 s. |
