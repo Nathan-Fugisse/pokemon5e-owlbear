@@ -6,3 +6,71 @@
 .three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}.three>label{display:grid;gap:5px;font-size:11px;letter-spacing:.4px;color:#b8d9ed;font-weight:700}.three input{width:100%;min-width:0;border:1px solid #285779;background:#071a2d;color:#effaff;padding:9px;border-radius:2px}.form h4{margin:8px 0 0;color:#8edfff;font:700 14px 'Rajdhani';letter-spacing:1.5px;border-bottom:1px solid #245579;padding-bottom:5px}.form input[readonly]{opacity:.75;color:#8fe3ff}@media(max-width:540px){.three{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 .form input[type="color"]{width:100%;min-height:42px;padding:4px;border:1px solid #285779;border-radius:2px;background:#071a2d;cursor:pointer}
+
+/* ------------------------------------------------------------------ */
+/* Central do jogador: ficha, avisos e ações                           */
+/* ------------------------------------------------------------------ */
+.player-actions{display:grid;gap:9px;margin-top:6px}
+.player-actions .primary,.player-actions .secondary{margin:0}
+.status-card[hidden]{display:none}
+
+.sheet-empty{display:grid;gap:6px;padding:14px;border:1px dashed #2b6d92;background:#061a2b}
+.sheet-empty b{font:800 11px 'Rajdhani';letter-spacing:2px;color:#ffb3c2}
+.sheet-empty p{margin:0;font-size:13px;color:#a9c8da}
+
+.sheet-identity{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.sheet-kicker{display:block;font:700 9px 'Rajdhani';letter-spacing:2px;color:#5f93b3}
+.sheet-identity h2{margin:2px 0 2px;font:800 20px 'Orbitron','Rajdhani',sans-serif;color:#fff;text-shadow:0 0 14px #46d8ff66}
+.sheet-class{margin:0;font:700 13px 'Rajdhani';color:#9fd9f4}
+.sheet-level{display:grid;place-items:center;padding:6px 11px;border:1px solid #7ce8ff88;background:#0a3455aa;clip-path:polygon(8px 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%,0 8px)}
+.sheet-level span{font:700 8px 'Rajdhani';letter-spacing:2px;color:#7fb9d6}
+.sheet-level b{font:800 18px 'Orbitron','Rajdhani',sans-serif;color:#fff;line-height:1}
+
+.sheet-res{display:grid;grid-template-columns:42px 1fr auto;align-items:center;gap:9px;margin-top:9px}
+.sheet-res-label{font:800 10px 'Rajdhani';letter-spacing:1.4px;color:#9fe8ff}
+.sheet-bar{position:relative;height:9px;background:#061a2c;border:1px solid #1d6a9477;overflow:hidden}
+.sheet-bar i{display:block;height:100%;transition:width .35s ease}
+.sheet-bar.tone-hp i{background:linear-gradient(90deg,#37e08a,#a9ffcf);box-shadow:0 0 10px #37e08a99}
+.sheet-bar.tone-pe i{background:linear-gradient(90deg,#ffb347,#ffe0a3);box-shadow:0 0 10px #ffb34788}
+.sheet-bar.tone-mana i{background:linear-gradient(90deg,#4aa8ff,#b6dcff);box-shadow:0 0 10px #4aa8ff88}
+.sheet-res-value{font:700 12px 'Rajdhani';color:#eaf9ff;white-space:nowrap}
+.sheet-res-value b{font-weight:600;color:#6f9db6}
+
+.sheet-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin-top:13px}
+.sheet-stat{display:grid;place-items:center;gap:2px;padding:8px 4px;background:linear-gradient(165deg,#0d3a5cbb,#04121fcc);border:1px solid #2f7fa566}
+.sheet-stat span{font:700 9px 'Rajdhani';letter-spacing:1.4px;color:#7fb9d6}
+.sheet-stat b{font:800 17px 'Orbitron','Rajdhani',sans-serif;color:#fff}
+
+.sheet-extras{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-top:10px}
+.sheet-extras div{display:grid;gap:2px;padding:7px 4px;text-align:center;background:#071c2fcc;border:1px solid #1d6a9477}
+.sheet-extras span{font:700 8px 'Rajdhani';letter-spacing:1.2px;color:#6f9db6}
+.sheet-extras b{font:700 14px 'Rajdhani';color:#dff6ff}
+
+.sheet-occupations{margin:12px 0 0;font:600 13px 'Rajdhani';color:#cfeaff}
+.sheet-occupations span{display:block;font:700 9px 'Rajdhani';letter-spacing:1.6px;color:#6f9db6;margin-bottom:2px}
+
+.notice-row{display:flex;align-items:flex-start;gap:10px;padding:9px 10px;background:#081a2c;border:1px solid #194665;border-left:3px solid #4fd3ff}
+.notice-row>div{display:grid;gap:2px;min-width:0}
+.notice-row strong{font-size:12.5px;letter-spacing:.5px}
+.notice-row small{font-size:11px;color:#93bdd6;overflow-wrap:anywhere}
+.notice-time{margin-left:auto;font:700 10px 'Rajdhani';color:#5f8fae;white-space:nowrap}
+.notice-row.kind-warning{border-left-color:#ff7d97}
+.notice-row.kind-reward{border-left-color:#ffdc8a}
+.notice-row.kind-mission{border-left-color:#7ce8ff}
+
+/* Prévia do pop-up do Sistema dentro da central do mestre */
+.system-preview{position:fixed;top:12px;left:12px;right:12px;z-index:60;display:grid;gap:4px;padding:13px 15px 15px;color:#eaf7ff;pointer-events:none;
+  background:radial-gradient(120% 140% at 0% 0%,#6ce7ff2e 0%,transparent 58%),linear-gradient(150deg,#07233df7,#04101ff7);
+  border:1px solid #6ce7ff;box-shadow:0 14px 30px #000a,0 0 22px #2fbfff44;
+  clip-path:polygon(0 10px,10px 0,calc(100% - 10px) 0,100% 10px,100% calc(100% - 10px),calc(100% - 10px) 100%,10px 100%,0 calc(100% - 10px));
+  animation:preview-in .35s cubic-bezier(.2,.9,.2,1) both}
+.system-preview.leaving{animation:preview-out .4s ease-in both}
+.system-preview .preview-kicker{font:800 9px 'Rajdhani';letter-spacing:2.6px;color:#7ce8ff}
+.system-preview strong{font:800 15px 'Orbitron','Rajdhani',sans-serif;color:#fff;letter-spacing:.4px}
+.system-preview p{margin:0;font:600 12.5px/1.3 'Rajdhani';color:#d8f2ff}
+.system-preview.kind-warning{border-color:#ff7d97;background:radial-gradient(120% 140% at 0% 0%,#ff416c33 0%,transparent 58%),linear-gradient(150deg,#2b0a16f7,#15040bf7)}
+.system-preview.kind-warning .preview-kicker{color:#ff9db1}
+.system-preview.kind-reward{border-color:#ffdc8a;background:radial-gradient(120% 140% at 0% 0%,#ffc83b33 0%,transparent 58%),linear-gradient(150deg,#2a1f06f7,#130d02f7)}
+.system-preview.kind-reward .preview-kicker{color:#ffdc8a}
+@keyframes preview-in{from{opacity:0;transform:translateY(-14px) scale(.96)}to{opacity:1;transform:none}}
+@keyframes preview-out{to{opacity:0;transform:translateY(-10px) scale(.97)}}

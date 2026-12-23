@@ -1,14 +1,25 @@
-# Sistema RPG — Owlbear Rodeo 2.2.0
+# Sistema RPG — Owlbear Rodeo 2.4.0
 
 Extensão de Sistema RPG inspirada em interfaces de anime/manhwa.
 
 ## Recursos
-- Central do Mestre e HUD holográfica dos participantes.
-- Janelas e notificações em tempo real.
+- Central do Mestre e central do jogador com ficha completa.
+- HUD holográfica dos participantes com janelas e pop-ups em tempo real.
+- Pop-ups de notificação no estilo "Sistema" de manhwa / Solo Leveling, com entrada animada, varredura e barra de tempo.
+- Botão **STATUS** na barra de ferramentas do Owlbear e janela interativa da ficha (`status.html`).
+- Fichas **permanentes** na tela do jogador: não expiram por tempo, só quando o jogador fecha ou o mestre reenvia.
+- Batimento da HUD: se a camada visual cair, ela é reaberta automaticamente; notificações enviadas nesse intervalo ficam na fila e aparecem ao voltar.
 - Fichas com seis atributos, 18 perícias, PV, PE, Mana, três ocupações, classe, EXP e pontos de atributo.
 - Progressão administrada pelo Mestre: concessão de EXP e ajuste de nível.
 - Missões, conquistas, condições, inventário e histórico.
 - HUD em camada click-through: `disablePointerEvents: true` é intencional para não bloquear o tabuleiro.
+
+## Estrutura
+- `index.html` → `src/admin/main.ts`: central administrativa (popover da extensão).
+- `background.html` → `src/background.ts`: abre a HUD, registra o botão STATUS e mantém o batimento.
+- `hud.html` → `src/hud/main.ts`: camada visual sobre o tabuleiro (somente leitura).
+- `status.html` → `src/status/main.ts`: ficha interativa do jogador.
+- `src/shared/*`: contrato de dados, sala, aberturas de janela, formatação e notificações.
 
 ## Desenvolvimento
 - `npm install`
@@ -18,6 +29,9 @@ Extensão de Sistema RPG inspirada em interfaces de anime/manhwa.
 ## Publicação
 Conecte o repositório ao Vercel. O `vercel.json` define `npm run build` e `dist`.
 Cadastre no Owlbear a URL pública do `manifest.json` (na raiz publicada, `/manifest.json`).
+
+## Documentação técnica
+- `LOGICA-DAS-CORRECOES.md`: explicação completa das correções da versão 2.4.0 (pop-ups, botão de status e fichas).
 
 ## Observações
 A quantidade de EXP necessária para subir de nível não é automatizada nesta versão: o Mestre concede EXP e controla o nível, evitando impor uma fórmula de progressão não definida pela campanha.

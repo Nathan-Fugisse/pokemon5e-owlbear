@@ -10,6 +10,7 @@ export default defineConfig({
         main: "index.html",
         background: "background.html",
         hud: "hud.html",
+        status: "status.html",
       },
     },
   },
