@@ -27,14 +27,38 @@ function visibleToPlayer(item: SystemWindow): boolean {
 
 function renderNotice(notice: SystemNotice): void {
   if (!notice || typeof notice.title !== "string" || typeof notice.message !== "string") return;
+  // duration é armazenada em milissegundos (4s, 7s ou 12s na central do mestre).
+  const duration = Math.max(1000, Math.min(Number(notice.duration) || 7000, 30000));
+  const createdAt = Number(notice.createdAt);
+  const expiresAt = Number.isFinite(createdAt) && createdAt > 0 ? createdAt + duration : Date.now() + duration;
+  const remaining = expiresAt - Date.now();
+  if (remaining <= 0) return; // evita exibir notificações antigas após reconexão/atraso de rede.
+
   const node = document.createElement("article");
   node.className = `system-notice notice-${String(notice.kind).toLowerCase()}`;
+  node.dataset.noticeId = notice.id;
+  node.dataset.expiresAt = String(expiresAt);
   node.innerHTML = `<div class="notice-mark">${notice.kind === "WARNING" ? "!" : notice.kind === "REWARD" ? "✦" : notice.kind === "MISSION" ? "◆" : "i"}</div><div class="notice-copy"><strong>${escapeHtml(notice.title)}</strong><span>${escapeHtml(notice.message)}</span></div>`;
   root.append(node);
-  window.setTimeout(() => {
+
+  const removeExpired = () => {
+    if (!node.isConnected) return;
+    if (Date.now() < expiresAt) {
+      window.setTimeout(removeExpired, expiresAt - Date.now());
+      return;
+    }
     node.classList.add("leaving");
     window.setTimeout(() => node.remove(), 350);
-  }, Math.max(1500, Math.min(Number(notice.duration) || 7000, 30000)));
+  };
+  window.setTimeout(removeExpired, remaining);
+}
+
+function clearExpiredNotices(): void {
+  const now = Date.now();
+  root.querySelectorAll<HTMLElement>(".system-notice[data-expires-at]").forEach(node => {
+    const expiresAt = Number(node.dataset.expiresAt);
+    if (Number.isFinite(expiresAt) && now >= expiresAt) node.remove();
+  });
 }
 
 function closeWindow(id: string): void {
@@ -67,7 +91,7 @@ function render(state: RoomState): void {
         <div class="window-topline"></div>
         <header class="window-header">
           <span class="window-kicker">◈ SYSTEM INTERFACE</span>
-          
+          ${item.closable ? `<button type="button" class="window-close" data-close-window="${escapeHtml(item.id)}" aria-label="Fechar janela">×</button>` : ""}
         </header>
         <div class="window-content">
           <div class="window-category">${escapeHtml(item.category)}</div>
@@ -109,6 +133,8 @@ OBR.onReady(() => {
     loadClosedWindows();
     latestState = await readRoomState();
     render(latestState);
+
+    document.addEventListener("visibilitychange", clearExpiredNotices);
 
     OBR.room.onMetadataChange((metadata: Record<string, unknown>) => {
       const next = metadata[ROOM_KEY] as RoomState | undefined;

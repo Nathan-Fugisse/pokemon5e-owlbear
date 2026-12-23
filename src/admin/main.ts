@@ -21,7 +21,13 @@ function renderLocked(): void {
   const myId = players[0]?.id || "";
   const sheet = state?.characterSheets?.find(item => item.playerId === myId);
   const status = sheet ? `<h2>${escapeHtml(sheet.characterName)}</h2><p>NÍVEL ${sheet.level} · ${escapeHtml(sheet.className || "Sem classe")}</p><div class="window-list"><p>PV ${sheet.hp}/${sheet.hpMax} · PE ${sheet.pe}/${sheet.peMax} · MANA ${sheet.mana}/${sheet.manaMax}</p><p>EXP ${sheet.experience ?? 0} · ESQUIVA ${sheet.passiveDodge} · REDUÇÃO ${sheet.damageReduction}</p><p>FOR ${sheet.attributes.for} · DES ${sheet.attributes.des} · CON ${sheet.attributes.con}</p><p>INT ${sheet.attributes.int} · SAB ${sheet.attributes.sab} · CAR ${sheet.attributes.car}</p><p>OCUPAÇÕES: ${[sheet.occupation1,sheet.occupation2,sheet.occupation3].filter(Boolean).map(escapeHtml).join(" · ") || "Não definidas"}</p></div>` : `<p>Seu mestre ainda não cadastrou sua ficha.</p>`;
-  shell(`<main><section class="panel welcome"><div class="status-line"><i></i> SISTEMA ONLINE</div><h2>Central do jogador</h2><p>Abra seu status quando quiser. O botão fica disponível sempre que você abrir esta extensão.</p></section><section class="panel"><h3>MEU STATUS</h3>${status}</section><section class="panel"><h3>HUD DO JOGADOR</h3><p>As notificações e janelas temporárias aparecem sobre o tabuleiro. Esta central permanece disponível pelo ícone da extensão.</p></section></main>`);
+  shell(`<main><section class="panel welcome"><div class="status-line"><i></i> SISTEMA ONLINE</div><h2>Central do jogador</h2><p>Use o botão Status para consultar sua ficha sempre que quiser.</p><button type="button" class="primary" id="player-status-button" aria-expanded="false">STATUS DO PERSONAGEM</button></section><section class="panel" id="player-status-card" hidden><div class="section-heading"><h3>MEU STATUS</h3><button type="button" class="mini" id="player-status-close" aria-label="Fechar status">FECHAR</button></div>${status}</section><section class="panel"><h3>HUD DO JOGADOR</h3><p>As notificações e janelas temporárias aparecem sobre o tabuleiro. Esta central permanece disponível pelo ícone da extensão.</p><button type="button" class="secondary" id="player-open-hud">REABRIR HUD</button></section></main>`);
+  const statusButton = document.querySelector<HTMLButtonElement>("#player-status-button");
+  const statusCard = document.querySelector<HTMLElement>("#player-status-card");
+  const closeStatus = () => { if (statusCard) statusCard.hidden = true; statusButton?.setAttribute("aria-expanded", "false"); };
+  statusButton?.addEventListener("click", () => { if (!statusCard) return; statusCard.hidden = !statusCard.hidden; statusButton.setAttribute("aria-expanded", String(!statusCard.hidden)); });
+  document.querySelector<HTMLButtonElement>("#player-status-close")?.addEventListener("click", closeStatus);
+  document.querySelector<HTMLButtonElement>("#player-open-hud")?.addEventListener("click", () => void openHud().catch(error => toast(error instanceof Error ? error.message : "Não foi possível abrir a HUD.", true)));
 }
 function render(): void {
   if (!isGM) return renderLocked();
@@ -195,9 +201,7 @@ async function loadPlayers(): Promise<void> {
 async function initialize(): Promise<void> {
   isGM = (await OBR.player.getRole()) === "GM"; state = await readRoomState();
   if (isGM) {
-    const retainedWindows = state.windows.filter(w => w.category === "STATUS" || w.id.startsWith("sheet-"));
-    const needsPrune = retainedWindows.length !== state.windows.length || state.missions.length || state.achievements.length || state.conditions.length || state.inventory.length || state.history.length;
-    if (needsPrune) { state = { ...state, windows: retainedWindows, missions: [], achievements: [], conditions: [], inventory: [], history: [] }; await writeRoomState(state); }
+    // Preserva integralmente os dados existentes da sala; a inicialização não apaga módulos nem histórico.
     await loadPlayers(); render(); OBR.party.onChange(() => void loadPlayers().catch(e => console.error("Sistema: falha ao atualizar participantes", e)));
     OBR.room.onMetadataChange((metadata: Record<string, unknown>) => {
       const next = metadata[`${"com.projetosistema.owlbear"}/room-state`] as RoomState | undefined;
