@@ -38,9 +38,38 @@ export function occupationsOf(sheet: CharacterSheet | undefined): string[] {
     .filter(Boolean);
 }
 
-export function findSheet(state: RoomState | undefined, playerId: string): CharacterSheet | undefined {
-  if (!state || !playerId) return undefined;
-  return state.characterSheets.find((sheet) => sheet?.playerId === playerId);
+/** Compara nomes ignorando caixa, acentos e espaços extras. */
+export function normalizeName(value: unknown): string {
+  return String(value ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toLowerCase();
+}
+
+/**
+ * Ficha do jogador: primeiro pelo id (caminho normal) e, se não houver,
+ * pelo nome do participante gravado na ficha.
+ *
+ * Por que o segundo critério existe: o id do participante é do Owlbear e pode
+ * mudar quando ele sai e volta para a sala, quando entra por outro navegador
+ * ou quando o mestre recarrega o convite. Antes, qualquer mudança de id deixava
+ * a ficha "invisível" — salva na sala, mas sem dono reconhecido.
+ */
+export function findSheet(
+  state: RoomState | undefined,
+  playerId: string,
+  playerName?: string,
+): CharacterSheet | undefined {
+  const sheets = state?.characterSheets ?? [];
+  if (playerId) {
+    const byId = sheets.find((sheet) => sheet?.playerId === playerId);
+    if (byId) return byId;
+  }
+  const wanted = normalizeName(playerName);
+  if (!wanted) return undefined;
+  return sheets.find((sheet) => normalizeName(sheet?.playerName) === wanted);
 }
 
 /** Texto completo da ficha, usado no corpo da janela holográfica. */

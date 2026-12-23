@@ -24,7 +24,7 @@ const numberOf = (selector: string): number => Math.trunc(Number(valueOf(selecto
 const field = (name: string, label: string, value = "0") => `<label>${label}<input type="number" data-attribute="${name}" value="${escapeHtml(value)}" /></label>`;
 
 function diagnosticsInput(): DiagnosticsInput {
-  return { version: APP_VERSION, role: isGM ? "GM" : "PLAYER", playerId: myPlayerId, state };
+  return { version: APP_VERSION, role: isGM ? "GM" : "PLAYER", playerId: myPlayerId, state, saveError: lastWriteError };
 }
 
 function renderDiagnostics(): void {
@@ -99,7 +99,7 @@ function shell(content: string): void {
 }
 function sheetPanelHtml(sheet: CharacterSheet | undefined): string {
   if (!sheet) {
-    return `<div class="sheet-empty"><b>SEM FICHA REGISTRADA</b><p>Seu mestre ainda não cadastrou sua ficha. Este painel se atualiza sozinho quando ele salvar.</p></div>`;
+    return `<div class="sheet-empty"><b>SEM FICHA REGISTRADA</b><p>Seu mestre ainda não cadastrou sua ficha. Este painel se atualiza sozinho quando ele salvar.</p><p class="sheet-empty-meta">Você: ${escapeHtml(players.find((player) => player.id === myPlayerId)?.name || "participante")} · ${escapeHtml((myPlayerId || "").slice(0, 8))} · fichas na sala: ${state.characterSheets.length}</p></div>`;
   }
   const occupations = occupationsOf(sheet);
   const resources: Array<[string, number, number, string]> = [
@@ -197,7 +197,7 @@ function render(): void {
   if (!isGM) return renderLocked();
   const windowRows = state.windows.map(w => `<article class="window-row"><div><strong>${escapeHtml(w.title)}</strong><small>${escapeHtml(w.category)} · ${w.recipients === "all" ? "Todos" : `${w.recipientIds.length} selecionado(s)`}</small></div><div class="row-actions"><button class="mini" data-edit="${w.id}">Editar</button><button class="mini danger" data-delete="${w.id}">Excluir</button></div></article>`).join("") || `<p class="muted">Nenhuma janela criada.</p>`;
   const playerOptions = players.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)} (${p.role === "GM" ? "Mestre" : "Jogador"})</option>`).join("");
-  const savedSheetRows = state.characterSheets.map(sheet => `<article class="window-row"><div><strong>${escapeHtml(sheet.characterName)}</strong><small>${escapeHtml(players.find(p => p.id === sheet.playerId)?.name || "Jogador desconectado")} · Nível ${sheet.level} · ${escapeHtml(sheet.className || "Sem classe")}</small></div><div class="row-actions"><button class="mini" data-push-sheet="${escapeHtml(sheet.playerId)}">Reenviar</button><button class="mini" data-open-sheet="${escapeHtml(sheet.playerId)}">Abrir ficha</button></div></article>`).join("") || `<p class="muted">Nenhuma ficha salva ainda. As fichas criadas ficarão disponíveis aqui para o mestre.</p>`;
+  const savedSheetRows = state.characterSheets.map(sheet => `<article class="window-row"><div><strong>${escapeHtml(sheet.characterName)}</strong><small>${escapeHtml(players.find(p => p.id === sheet.playerId)?.name || sheet.playerName || "Jogador desconectado")} · ${escapeHtml(sheet.playerId.slice(0, 8))} · Nível ${sheet.level} · ${escapeHtml(sheet.className || "Sem classe")}</small></div><div class="row-actions"><button class="mini" data-push-sheet="${escapeHtml(sheet.playerId)}">Reenviar</button><button class="mini" data-open-sheet="${escapeHtml(sheet.playerId)}">Abrir ficha</button></div></article>`).join("") || `<p class="muted">Nenhuma ficha salva ainda. As fichas criadas ficarão disponíveis aqui para o mestre.</p>`;
   const recipientOptions = players.map(p => `<label class="player-option"><input type="checkbox" value="${escapeHtml(p.id)}" ${selectedRecipients.has(p.id) ? "checked" : ""}/><span>${escapeHtml(p.name)}</span><small>${p.role === "GM" ? "Mestre" : "Jogador"}</small></label>`).join("") || `<p class="hint">Nenhum participante conectado.</p>`;
   const missionRows = state.missions.map(m => `<article class="window-row"><div><strong>${escapeHtml(m.title)}</strong><small>${escapeHtml(m.status)} · ${escapeHtml(m.difficulty || "Sem dificuldade")}</small></div><div class="row-actions"><button class="mini" data-mission-status="${m.id}" data-status="${m.status}">Alterar status</button><button class="mini danger" data-mission-delete="${m.id}">Excluir</button></div></article>`).join("") || `<p class="muted">Nenhuma missão cadastrada.</p>`;
   const achievements = state.achievements.map(a => `<article class="window-row"><div><strong>${escapeHtml(a.title)}</strong><small>${escapeHtml(a.description)}</small></div><button class="mini danger" data-achievement-delete="${a.id}">Excluir</button></article>`).join("") || `<p class="muted">Nenhuma conquista registrada.</p>`;
@@ -269,9 +269,39 @@ function editWindow(windowId: string): void {
   document.querySelector<HTMLDivElement>("#recipient-list")!.classList.toggle("hidden", w.recipients !== "selected");
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
+/**
+ * Última falha de gravação nos metadados da sala.
+ *
+ * O `toast` de erro some em segundos e, sem ele, "salvei e não chegou" vira um
+ * mistério. Este aviso fica na tela até uma gravação dar certo.
+ */
+let lastWriteError = "";
+
+function showSaveError(message: string): void {
+  lastWriteError = message;
+  const existing = document.querySelector<HTMLElement>("#save-banner");
+  const node = existing ?? document.createElement("p");
+  node.id = "save-banner";
+  node.className = "save-banner";
+  node.textContent = `NÃO FOI POSSÍVEL SALVAR NA SALA: ${message}`;
+  if (!existing) app.prepend(node);
+}
+
+/** Grava o estado e mantém o aviso de erro coerente com o resultado. */
+async function writeState(): Promise<void> {
+  try {
+    await writeRoomState(state);
+    lastWriteError = "";
+    document.querySelector("#save-banner")?.remove();
+  } catch (error) {
+    showSaveError(error instanceof Error ? error.message : String(error));
+    throw error;
+  }
+}
+
 async function persist(historyMessage: string): Promise<void> {
   state.history.push({ id: id(), kind: "SISTEMA", title: historyMessage, message: historyMessage, createdAt: Date.now() });
-  await writeRoomState(state); render();
+  await writeState(); render();
 }
 async function mutate(fn: () => Promise<void>): Promise<void> { try { await fn(); } catch (e) { toast(e instanceof Error ? e.message : "Falha ao atualizar", true); } }
 async function sendBroadcast(message: SystemBroadcast): Promise<void> { await OBR.broadcast.sendMessage(BROADCAST_CHANNEL, message, { destination: "ALL" }); }
@@ -286,11 +316,11 @@ async function saveWindow(): Promise<void> {
     if (!item.title || !item.body.trim()) throw new Error("Preencha o título e o conteúdo.");
     state.windows = current ? state.windows.map(w => w.id === item.id ? item : w) : [...state.windows, item];
     state.history.push({ id: id(), kind: "JANELA", title: item.title, message: "Janela publicada na HUD", createdAt: Date.now() });
-    await writeRoomState(state); await publishWindow(item); resetForm(); render(); toast("Janela enviada imediatamente para a HUD e salva na sala.");
+    await writeState(); await publishWindow(item); resetForm(); render(); toast("Janela enviada imediatamente para a HUD e salva na sala.");
   } catch (e) { toast(e instanceof Error ? e.message : "Falha ao publicar janela", true); }
 }
 async function deleteWindow(windowId: string): Promise<void> {
-  try { state.windows = state.windows.filter(w => w.id !== windowId); state.history.push({ id: id(), kind: "JANELA", title: "Janela removida", message: windowId, createdAt: Date.now() }); await writeRoomState(state); await sendBroadcast({ type: "WINDOW_DELETE", windowId }); render(); toast("Janela excluída."); }
+  try { state.windows = state.windows.filter(w => w.id !== windowId); state.history.push({ id: id(), kind: "JANELA", title: "Janela removida", message: windowId, createdAt: Date.now() }); await writeState(); await sendBroadcast({ type: "WINDOW_DELETE", windowId }); render(); toast("Janela excluída."); }
   catch (e) { toast(e instanceof Error ? e.message : "Falha ao excluir", true); }
 }
 function previewSystemNotice(notice: SystemNotice): void {
@@ -314,7 +344,7 @@ async function dispatchNotice(notice: SystemNotice): Promise<void> {
   state.notices = pruneNotices([...(state.notices ?? []), notice], 6);
   state.history.push({ id: id(), kind: "NOTIFICAÇÃO", title: notice.title, message: notice.message, createdAt: Date.now() });
   try {
-    await writeRoomState(state);
+    await writeState();
   } catch (error) {
     // A notificação já foi entregue; só a cópia persistida falhou.
     console.warn("Sistema: notificação entregue, mas não foi possível guardá-la na sala.", error);
@@ -358,8 +388,12 @@ async function saveSheet(): Promise<void> {
     const level = Math.max(1, numberOf("#sheet-level") || 1);
     const attributes = {} as Record<AbilityKey, number>;
     document.querySelectorAll<HTMLInputElement>("[data-attribute]").forEach(input => { attributes[input.dataset.attribute as AbilityKey] = Math.trunc(Number(input.value) || 0); });
+    const owner = players.find((player) => player.id === playerId);
     const sheet: CharacterSheet = {
       playerId,
+      // Nome do participante: permite reencontrar a ficha mesmo se o Owlbear
+      // atribuir outro id ao jogador em uma reconexão.
+      playerName: owner?.name ?? "",
       characterName: valueOf("#character-name").trim(),
       className: valueOf("#class-name").trim(),
       level,
@@ -399,7 +433,7 @@ async function saveSheet(): Promise<void> {
     state.history.push({ id: id(), kind: "FICHA", title: sheet.characterName, message: `Ficha atualizada · nível ${level}`, createdAt: Date.now() });
 
     // Grava primeiro (fonte da verdade) e só então avisa as HUDs.
-    await writeRoomState(state);
+    await writeState();
     await publishWindow(window);
     await sendBroadcast({ type: "NOTICE", notice });
     render();
@@ -414,7 +448,7 @@ async function pushSheet(playerId: string): Promise<void> {
     if (!window) throw new Error("Nenhuma ficha salva para esse participante.");
     state.windows = state.windows.filter(x => x.id !== window.id).concat(window);
     state.history.push({ id: id(), kind: "FICHA", title: window.title, message: "Ficha reenviada para a HUD", createdAt: Date.now() });
-    await writeRoomState(state);
+    await writeState();
     await publishWindow(window);
     render();
     toast("Ficha reenviada para o jogador.");
@@ -435,7 +469,7 @@ async function grantProgress(): Promise<void> {
     const w: SystemWindow = { id: `sheet-${playerId}`, title: `PROGRESSÃO — ${sheet.characterName}`, category: "STATUS", body, theme: "gold", difficulty: `Nível ${sheet.level}`, deadline: "", recipients: "selected", recipientIds: [playerId], createdAt: Date.now(), durationSeconds: 0, persistent: true, closable: true, minimizedByDefault: false, pinned: true };
     state.windows = state.windows.filter(x => x.id !== w.id).concat(w);
     state.history.push({ id: id(), kind: "PROGRESSÃO", title: sheet.characterName, message: `+${amount} EXP · nível ${sheet.level}${reason ? ` · ${reason}` : ""}`, createdAt: Date.now() });
-    await writeRoomState(state); await publishWindow(w);
+    await writeState(); await publishWindow(w);
     await sendBroadcast({ type: "NOTICE", notice: { id: id(), title: "PROGRESSÃO ATUALIZADA", message: `${sheet.characterName}: +${amount} EXP`, kind: "REWARD", duration: 7000, createdAt: Date.now() } });
     render(); toast("Progressão atualizada e enviada ao jogador.");
   });
@@ -449,21 +483,21 @@ async function createMission(): Promise<void> {
     const body = `${m.description}\n\nOBJETIVOS\n${m.objectives.map((x,i) => `${i+1}. ${x}`).join("\n") || "Sem objetivos detalhados."}\n\nRECOMPENSAS\n${m.rewards || "A definir"}`;
     const w: SystemWindow = { id: `mission-${m.id}`, title: m.title, category: "MISSÃO", body, theme: "gold", difficulty: m.difficulty, deadline: m.deadline, recipients: m.recipients, recipientIds: m.recipientIds, createdAt: Date.now(), durationSeconds: durationOf("#mission-duration"), closable: true, minimizedByDefault: false, pinned: true };
     state.windows = state.windows.filter(x => x.id !== w.id).concat(w); state.history.push({ id: id(), kind: "MISSÃO", title: m.title, message: "Nova missão publicada", createdAt: Date.now() });
-    await writeRoomState(state); await publishWindow(w); (document.querySelector<HTMLFormElement>("#mission-form")!).reset(); render(); toast("Missão publicada na HUD.");
+    await writeState(); await publishWindow(w); (document.querySelector<HTMLFormElement>("#mission-form")!).reset(); render(); toast("Missão publicada na HUD.");
   } catch (e) { toast(e instanceof Error ? e.message : "Falha ao criar missão", true); }
 }
 async function createAchievement(): Promise<void> {
-  try { const a: SystemAchievement = { id: id(), title: (document.querySelector<HTMLInputElement>("#achievement-title")!).value.trim(), description: (document.querySelector<HTMLTextAreaElement>("#achievement-description")!).value.trim(), reward: (document.querySelector<HTMLInputElement>("#achievement-reward")!).value.trim(), recipientIds: [...selectedRecipients], createdAt: Date.now() }; if (!a.title || !a.description) throw new Error("Preencha nome e descrição."); state.achievements.push(a); const w: SystemWindow = { id: `achievement-${a.id}`, title: `CONQUISTA DESBLOQUEADA: ${a.title}`, category: "CONQUISTA", body: `${a.description}\n\nRECOMPENSA: ${a.reward || "Nenhuma recompensa definida."}`, theme: "gold", difficulty: "CONQUISTA", deadline: "", recipients: a.recipientIds.length ? "selected" : "all", recipientIds: a.recipientIds, createdAt: Date.now(), durationSeconds: durationOf("#achievement-duration"), closable: true, minimizedByDefault: false, pinned: false }; state.windows.push(w); state.history.push({ id: id(), kind: "CONQUISTA", title: a.title, message: "Conquista concedida", createdAt: Date.now() }); await writeRoomState(state); await publishWindow(w); render(); toast("Conquista concedida."); }
+  try { const a: SystemAchievement = { id: id(), title: (document.querySelector<HTMLInputElement>("#achievement-title")!).value.trim(), description: (document.querySelector<HTMLTextAreaElement>("#achievement-description")!).value.trim(), reward: (document.querySelector<HTMLInputElement>("#achievement-reward")!).value.trim(), recipientIds: [...selectedRecipients], createdAt: Date.now() }; if (!a.title || !a.description) throw new Error("Preencha nome e descrição."); state.achievements.push(a); const w: SystemWindow = { id: `achievement-${a.id}`, title: `CONQUISTA DESBLOQUEADA: ${a.title}`, category: "CONQUISTA", body: `${a.description}\n\nRECOMPENSA: ${a.reward || "Nenhuma recompensa definida."}`, theme: "gold", difficulty: "CONQUISTA", deadline: "", recipients: a.recipientIds.length ? "selected" : "all", recipientIds: a.recipientIds, createdAt: Date.now(), durationSeconds: durationOf("#achievement-duration"), closable: true, minimizedByDefault: false, pinned: false }; state.windows.push(w); state.history.push({ id: id(), kind: "CONQUISTA", title: a.title, message: "Conquista concedida", createdAt: Date.now() }); await writeState(); await publishWindow(w); render(); toast("Conquista concedida."); }
   catch (e) { toast(e instanceof Error ? e.message : "Falha ao conceder conquista", true); }
 }
 async function createCondition(): Promise<void> {
-  try { const playerId = (document.querySelector<HTMLSelectElement>("#condition-player")!).value; const c: SystemCondition = { id: id(), name: (document.querySelector<HTMLInputElement>("#condition-name")!).value.trim(), description: (document.querySelector<HTMLTextAreaElement>("#condition-description")!).value.trim(), duration: (document.querySelector<HTMLInputElement>("#condition-duration")!).value.trim(), recipientIds: [playerId], createdAt: Date.now() }; if (!c.name || !c.description) throw new Error("Preencha condição e efeito."); state.conditions.push(c); const player = players.find(p => p.id === playerId); const w: SystemWindow = { id: `condition-${c.id}`, title: `CONDIÇÃO: ${c.name}`, category: "CONDIÇÃO", body: `${c.description}\n\nDURAÇÃO: ${c.duration || "Até ser removida"}`, theme: "red", difficulty: "EFEITO DE STATUS", deadline: c.duration, recipients: "selected", recipientIds: [playerId], createdAt: Date.now(), durationSeconds: durationOf("#condition-window-duration"), closable: true, minimizedByDefault: false, pinned: true }; state.windows.push(w); state.history.push({ id: id(), kind: "CONDIÇÃO", title: c.name, message: `Aplicada a ${player?.name || "participante"}`, createdAt: Date.now() }); await writeRoomState(state); await publishWindow(w); render(); toast("Condição aplicada e enviada."); }
+  try { const playerId = (document.querySelector<HTMLSelectElement>("#condition-player")!).value; const c: SystemCondition = { id: id(), name: (document.querySelector<HTMLInputElement>("#condition-name")!).value.trim(), description: (document.querySelector<HTMLTextAreaElement>("#condition-description")!).value.trim(), duration: (document.querySelector<HTMLInputElement>("#condition-duration")!).value.trim(), recipientIds: [playerId], createdAt: Date.now() }; if (!c.name || !c.description) throw new Error("Preencha condição e efeito."); state.conditions.push(c); const player = players.find(p => p.id === playerId); const w: SystemWindow = { id: `condition-${c.id}`, title: `CONDIÇÃO: ${c.name}`, category: "CONDIÇÃO", body: `${c.description}\n\nDURAÇÃO: ${c.duration || "Até ser removida"}`, theme: "red", difficulty: "EFEITO DE STATUS", deadline: c.duration, recipients: "selected", recipientIds: [playerId], createdAt: Date.now(), durationSeconds: durationOf("#condition-window-duration"), closable: true, minimizedByDefault: false, pinned: true }; state.windows.push(w); state.history.push({ id: id(), kind: "CONDIÇÃO", title: c.name, message: `Aplicada a ${player?.name || "participante"}`, createdAt: Date.now() }); await writeState(); await publishWindow(w); render(); toast("Condição aplicada e enviada."); }
   catch (e) { toast(e instanceof Error ? e.message : "Falha ao aplicar condição", true); }
 }
-async function giveInventoryItem(): Promise<void> { try { const playerId = (document.querySelector<HTMLSelectElement>("#inventory-player")!).value; const item: InventoryItem = { id: id(), playerId, name: (document.querySelector<HTMLInputElement>("#inventory-name")!).value.trim(), quantity: Math.max(1, Number((document.querySelector<HTMLInputElement>("#inventory-quantity")!).value) || 1), description: (document.querySelector<HTMLInputElement>("#inventory-description")!).value.trim(), createdAt: Date.now() }; if (!item.name) throw new Error("Informe o nome do item."); state.inventory.push(item); const w: SystemWindow = { id: `item-${item.id}`, title: `ITEM ADQUIRIDO: ${item.name}`, category: "RECOMPENSA", body: `Quantidade: ${item.quantity}\n${item.description || "Item adicionado ao inventário."}`, theme: "gold", difficulty: "INVENTÁRIO", deadline: "", recipients: "selected", recipientIds: [playerId], createdAt: Date.now(), durationSeconds: 7, closable: true, minimizedByDefault: false, pinned: false }; state.windows.push(w); state.history.push({ id: id(), kind: "INVENTÁRIO", title: item.name, message: `Quantidade ${item.quantity} entregue`, createdAt: Date.now() }); await writeRoomState(state); await publishWindow(w); (document.querySelector<HTMLFormElement>("#inventory-form")!).reset(); render(); toast("Item entregue e participante notificado."); } catch (e) { toast(e instanceof Error ? e.message : "Falha ao entregar item", true); } }
-async function removeInventoryItem(itemId: string): Promise<void> { await mutate(async () => { const item = state.inventory.find(x => x.id === itemId); state.inventory = state.inventory.filter(x => x.id !== itemId); if (item) { const windowId = `item-${item.id}`; state.windows = state.windows.filter(w => w.id !== windowId); await writeRoomState(state); await sendBroadcast({ type: "WINDOW_DELETE", windowId }); } await persist("Item removido do inventário"); }); }
-async function cycleMission(missionId: string): Promise<void> { await mutate(async () => { const m = state.missions.find(x => x.id === missionId); if (!m) return; const order: SystemMission["status"][] = ["DISPONÍVEL", "EM ANDAMENTO", "CONCLUÍDA", "FALHOU"]; m.status = order[(order.indexOf(m.status) + 1) % order.length]; const w = state.windows.find(x => x.id === `mission-${m.id}`); if (w) { w.body = `${m.description}\n\nSTATUS: ${m.status}\n\nOBJETIVOS\n${m.objectives.map((x,i) => `${i+1}. ${x}`).join("\n") || "Sem objetivos detalhados."}\n\nRECOMPENSAS\n${m.rewards || "A definir"}`; await writeRoomState(state); await publishWindow(w); state.history.push({ id: id(), kind: "MISSÃO", title: m.title, message: `Status alterado para ${m.status}`, createdAt: Date.now() }); await writeRoomState(state); render(); } else await persist(`Missão ${m.title}: ${m.status}`); }); }
-async function deleteModuleWindow(kind: "mission" | "achievement" | "condition", moduleId: string): Promise<void> { await mutate(async () => { const windowId = `${kind}-${moduleId}`; state.windows = state.windows.filter(w => w.id !== windowId); if (kind === "mission") state.missions = state.missions.filter(x => x.id !== moduleId); if (kind === "achievement") state.achievements = state.achievements.filter(x => x.id !== moduleId); if (kind === "condition") state.conditions = state.conditions.filter(x => x.id !== moduleId); await writeRoomState(state); await sendBroadcast({ type: "WINDOW_DELETE", windowId }); state.history.push({ id: id(), kind: "SISTEMA", title: "Registro removido", message: windowId, createdAt: Date.now() }); await writeRoomState(state); render(); }); }
+async function giveInventoryItem(): Promise<void> { try { const playerId = (document.querySelector<HTMLSelectElement>("#inventory-player")!).value; const item: InventoryItem = { id: id(), playerId, name: (document.querySelector<HTMLInputElement>("#inventory-name")!).value.trim(), quantity: Math.max(1, Number((document.querySelector<HTMLInputElement>("#inventory-quantity")!).value) || 1), description: (document.querySelector<HTMLInputElement>("#inventory-description")!).value.trim(), createdAt: Date.now() }; if (!item.name) throw new Error("Informe o nome do item."); state.inventory.push(item); const w: SystemWindow = { id: `item-${item.id}`, title: `ITEM ADQUIRIDO: ${item.name}`, category: "RECOMPENSA", body: `Quantidade: ${item.quantity}\n${item.description || "Item adicionado ao inventário."}`, theme: "gold", difficulty: "INVENTÁRIO", deadline: "", recipients: "selected", recipientIds: [playerId], createdAt: Date.now(), durationSeconds: 7, closable: true, minimizedByDefault: false, pinned: false }; state.windows.push(w); state.history.push({ id: id(), kind: "INVENTÁRIO", title: item.name, message: `Quantidade ${item.quantity} entregue`, createdAt: Date.now() }); await writeState(); await publishWindow(w); (document.querySelector<HTMLFormElement>("#inventory-form")!).reset(); render(); toast("Item entregue e participante notificado."); } catch (e) { toast(e instanceof Error ? e.message : "Falha ao entregar item", true); } }
+async function removeInventoryItem(itemId: string): Promise<void> { await mutate(async () => { const item = state.inventory.find(x => x.id === itemId); state.inventory = state.inventory.filter(x => x.id !== itemId); if (item) { const windowId = `item-${item.id}`; state.windows = state.windows.filter(w => w.id !== windowId); await writeState(); await sendBroadcast({ type: "WINDOW_DELETE", windowId }); } await persist("Item removido do inventário"); }); }
+async function cycleMission(missionId: string): Promise<void> { await mutate(async () => { const m = state.missions.find(x => x.id === missionId); if (!m) return; const order: SystemMission["status"][] = ["DISPONÍVEL", "EM ANDAMENTO", "CONCLUÍDA", "FALHOU"]; m.status = order[(order.indexOf(m.status) + 1) % order.length]; const w = state.windows.find(x => x.id === `mission-${m.id}`); if (w) { w.body = `${m.description}\n\nSTATUS: ${m.status}\n\nOBJETIVOS\n${m.objectives.map((x,i) => `${i+1}. ${x}`).join("\n") || "Sem objetivos detalhados."}\n\nRECOMPENSAS\n${m.rewards || "A definir"}`; await writeState(); await publishWindow(w); state.history.push({ id: id(), kind: "MISSÃO", title: m.title, message: `Status alterado para ${m.status}`, createdAt: Date.now() }); await writeState(); render(); } else await persist(`Missão ${m.title}: ${m.status}`); }); }
+async function deleteModuleWindow(kind: "mission" | "achievement" | "condition", moduleId: string): Promise<void> { await mutate(async () => { const windowId = `${kind}-${moduleId}`; state.windows = state.windows.filter(w => w.id !== windowId); if (kind === "mission") state.missions = state.missions.filter(x => x.id !== moduleId); if (kind === "achievement") state.achievements = state.achievements.filter(x => x.id !== moduleId); if (kind === "condition") state.conditions = state.conditions.filter(x => x.id !== moduleId); await writeState(); await sendBroadcast({ type: "WINDOW_DELETE", windowId }); state.history.push({ id: id(), kind: "SISTEMA", title: "Registro removido", message: windowId, createdAt: Date.now() }); await writeState(); render(); }); }
 function loadSheet(): void {
   const select = document.querySelector<HTMLSelectElement>("#sheet-player");
   const playerId = select?.value ?? "";

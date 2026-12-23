@@ -1,4 +1,4 @@
-# Sistema RPG — Owlbear Rodeo 2.4.3
+# Sistema RPG — Owlbear Rodeo 2.4.4
 
 Extensão de Sistema RPG inspirada em interfaces de anime/manhwa.
 
