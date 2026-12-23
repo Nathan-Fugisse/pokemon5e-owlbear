@@ -405,15 +405,15 @@ Com isso o jogador recebe o pop-up "FICHA ATUALIZADA" e vê a ficha permanenteme
 | Arquivo | O que mudou |
 |---|---|
 | `src/shared/types.ts` | `notices` no estado, `persistent` nas janelas, `recipientIds` nas notificações, canais de batimento, IDs de modal/ação. |
-| `src/shared/notices.ts` | **novo** — duração, prazo, destinatários e poda das notificações. |
+| `src/shared/notices.ts` | **novo** — duração, prazo, destinatários e poda das notificações; **2.4.3** — `categoryGlyph()` compartilhado com a HUD. |
 | `src/shared/format.ts` | **novo** — `escapeHtml`, atributos, `percentOf`, corpo e janela da ficha. |
 | `src/shared/room.ts` | Migração tolerante, poda de notificações, espelho em memória do que foi gravado. |
 | `src/shared/hud.ts` | `openHud()` idempotente, `openStatus()`/`closeStatus()`. |
 | `src/background.ts` | Batimento da HUD, reabertura automática, botão STATUS na toolbar, reação a notificações. |
-| `src/hud/main.ts` | Pop-ups estilo Sistema, dedupe, pilhas separadas, janelas persistentes, correção do bloqueio por ID. |
-| `src/hud/style.css` | Visual manhwa do pop-up, layout das pilhas, `prefers-reduced-motion`. |
-| `src/status/main.ts` + `src/status/style.css` + `status.html` | **novos** — ficha interativa do jogador. |
-| `src/admin/main.ts` | Central do jogador reescrita, ficha persistente, reenvio, teste de pop-up, `loadSheet()` seguro, `initialize()` unificado. |
+| `src/hud/main.ts` | **2.4.3** — construtor único `card()` para pop-ups, janelas e fichas; `windowCard()`/`sheetCardBody()`; glifo por categoria vindo de `categoryGlyph()`. Antes: dedupe, pilhas separadas, janelas persistentes. |
+| `src/hud/style.css` | **2.4.3** — reescrito sobre a base `.sys-*` (card único, scan, badge, drain, mini-ficha, temas por variável). Antes: visual manhwa só do pop-up. |
+| `src/status/main.ts` + `src/status/style.css` + `status.html` | **novos** — ficha interativa do jogador; **2.4.3** — badge em losango e kicker no mesmo padrão dos cards da HUD. |
+| `src/admin/main.ts` | **2.4.3** — JANELAS ATIVAS em mini-card (badge + kicker + corpo). Antes: central reescrita, ficha persistente, reenvio, teste de pop-up, `loadSheet()` seguro, `initialize()` unificado. |
 | `src/admin/style.css` | Estilos da ficha na central, avisos recentes e prévia do pop-up. |
 | `src/shared/version.ts` | **novo** — expõe `APP_VERSION` injetada pelo Vite (2.4.1). |
 | `scripts/check-manifest.mjs` | **novo** — valida o manifest nos limites do Owlbear antes do build (2.4.2). |
@@ -642,10 +642,80 @@ Como funciona cada linha:
 
 ---
 
-## 10. Histórico de versões
+## 10. Versão 2.4.3 — todos os cards falam a mesma língua
+
+### 10.1 O pedido
+
+A 2.4.0 acertou o pop-up de notificação rápida (badge em losango, kicker “SISTEMA · …”, título, corpo, barra de tempo), mas as **janelas** do mestre continuavam com um componente próprio (`.system-window`, cabeçalho com categoria e corpo em caixa), e a ficha aparecia como texto solto dentro dessa caixa. Resultado: dois vocabulários visuais na mesma tela. O pedido foi explícito: *“quero todos com o mesmo estilo visual”*.
+
+### 10.2 Como o projeto desenhava as janelas antes
+
+- `src/hud/main.ts` tinha **duas** funções de montagem de HTML: uma para `SystemNotice` (o pop-up) e outra para `SystemWindow` (a janela). Cada uma escrevia sua própria árvore de elementos com classes diferentes.
+- `src/hud/style.css` estilizava as duas árvores separadamente (`.system-notice`/`.notice-*` de um lado, `.system-window`/`.window-*` do outro). Manhwa em um canto, “caixa de aviso” no outro.
+- Qualquer ajuste visual (borda chanfrada, brilho, varredura) precisava ser feito duas vezes — e por isso divergia.
+
+### 10.3 O que mudou no código
+
+**Um único construtor de card.** `src/hud/main.ts` agora tem `card(parts: CardParts)`, que devolve o markup de *um* componente:
+
+```html
+<article class="sys-card <variante>" style="--drain-ms:7000ms">
+  <span class="sys-frame"></span>   <!-- moldura interna -->
+  <span class="sys-scan"></span>    <!-- varredura holográfica -->
+  <span class="sys-badge">◆</span>  <!-- losango com o glifo -->
+  <div class="sys-copy">
+    <span class="sys-kicker">SISTEMA · MISSÃO</span>
+    <strong class="sys-title">…</strong>
+    <div class="sys-body">…</div>
+    <div class="sys-meta">…</div>
+  </div>
+  <span class="sys-drain"><i></i></span>
+</article>
+```
+
+- **Notificação** = `card({ variant: "system-notice notice-<kind>", drainMs: restante })` — a barra de tempo só existe aqui.
+- **Janela** = `card({ variant: "system-window theme-<tema>", metaHtml: dificuldade/prazo/FIXA })`.
+- **Ficha** = a mesma janela, mas o `sys-body` recebe `sheetCardBody()`: barras de PV/PE/MANA (`.sys-mini-bar`), grade de seis atributos (`.sys-attrs`) e a linha “NÍVEL · CLASSE · OCUPAÇÕES” (`.sys-line`). O título passa a ser o nome do personagem.
+
+**Cor por variável CSS.** O card inteiro é pintado por `--accent`, `--accent-soft`, `--panel-top` e `--panel-bottom`. Tema (`theme-blue|red|green|purple|gold`), tipo de aviso (`notice-mission|warning|reward|info`) e a cor personalizada do mestre (`customColor`, aceita apenas `#RRGGBB`) só reescrevem essas quatro variáveis no `style` do próprio card — nunca precisam de CSS novo.
+
+**Glifo compartilhado.** O mapa de glifos por categoria saiu da HUD e foi para `src/shared/notices.ts` como `categoryGlyph(category)`, para a HUD e a central do jogador mostrarem o mesmo símbolo (◆ missão, ! alerta, ✦ evento, ★ conquista, ▲ condição, ◈ status, i informação).
+
+**Mesmo idioma fora da HUD.** `activeWindowsHtml()` em `src/admin/main.ts` (a lista JANELAS ATIVAS, que serve de fallback quando a HUD não abre) passou a desenhar mini-cards com badge, kicker e título; a ficha interativa (`src/status/main.ts`) ganhou o mesmo badge em losango e o mesmo kicker com espaçamento de 3 px.
+
+### 10.4 O que mudou no CSS
+
+`src/hud/style.css` foi reescrito em cima de uma base só:
+
+| Bloco | Papel |
+|---|---|
+| `.sys-card` | fundo em gradiente + brilho radial do accent, borda chanfrada (`clip-path`), moldura interna (`:before`) e cantos luminosos (`:after`). |
+| `.sys-scan` | faixa horizontal que desce em loop (2,6 s) — o “holograma”. |
+| `.sys-badge` | losango (`clip-path`) com brilho pulsante. |
+| `.sys-kicker` / `.sys-title` | Orbitron 800 no título, Rajdhani 800 com 3 px de letter-spacing no kicker, além de um glitch sutil a cada 6 s. |
+| `.sys-drain` | barra inferior que esvazia em `--drain-ms` (só notificações). |
+| `.sys-mini-bar`, `.sys-attrs`, `.sys-res-line`, `.sys-line` | a mini-ficha dentro do card. |
+| `.system-notice.leaving` | saída em 0,34 s (a mesma duração usada pelo `setTimeout` de remoção). |
+| `prefers-reduced-motion` | desliga varredura, pulso e glitch. |
+
+As classes antigas (`.window-frame`, `.window-header`, `.window-category`, `.notice-drain` e afins) deixaram de existir junto com o markup que as usava — não há CSS órfão nem estilo duplicado.
+
+### 10.5 Como testar a 2.4.3
+
+1. `npm install` → `npm run check` → `npm run build` (deve imprimir `manifest OK — versão 2.4.3`).
+2. No Owlbear (mestre), envie **NOTIFICAÇÃO RÁPIDA → TESTAR POP-UP DO SISTEMA**: card no topo, badge pulsando, barra esvaziando.
+3. Envie uma **janela** (MISSÃO, ALERTA, EVENTO…): deve aparecer à direita com o **mesmo** card, mudando apenas a cor e o glifo, agora com a etiqueta de dificuldade/prazo.
+4. Envie a **ficha** de um jogador: a janela fixa embaixo vira o card de atributos (barras + seis atributos + nível/classe/ocupações).
+5. Feche a HUD e olhe a central do jogador → **JANELAS ATIVAS**: os mini-cards repetem o mesmo visual.
+6. Sem abrir o Owlbear: abra `docs/preview-cards.html` no navegador. É uma galeria estática (CSS da HUD embutido, gerado a partir de `src/hud/style.css`) com pop-ups, janelas e a ficha lado a lado — serve para comparar o visual antes de publicar.
+
+---
+
+## 11. Histórico de versões
 
 | Versão | O que entrou |
 |---|---|
+| **2.4.3** | **Visual unificado**: um único construtor de card (`card()` em `src/hud/main.ts`) desenha pop-ups, janelas e fichas com as mesmas classes `.sys-card/.sys-frame/.sys-scan/.sys-badge/.sys-copy/.sys-kicker/.sys-title/.sys-body/.sys-meta/.sys-drain/.sys-close`; cor por variável (`--accent`/`--accent-soft`/`--panel-*`) trocada por tema, tipo de aviso ou cor personalizada; ficha vira card de atributos (PV/PE/MANA + seis atributos + nível/classe/ocupações); glifo por categoria centralizado em `categoryGlyph()` (`src/shared/notices.ts`); central do jogador e janela de Status adotam o mesmo idioma; `src/hud/style.css` reescrito sobre a base `.sys-*`, com varredura, glitch e `prefers-reduced-motion`. |
 | **2.4.2** | **Corrige o bloqueio de carregamento**: `description` com 89 caracteres (o limite do Owlbear é 128; a 2.4.1 publicou 133 e a extensão passou a ser recusada). Adiciona o validador `scripts/check-manifest.mjs` dentro de `check`/`build`, CORS em todas as rotas, tela de boot no `index.html`, reabertura de HUD conservadora (25 s / 15 s / 2 tentativas), seção JANELAS ATIVAS na central do jogador e painel de DIAGNÓSTICO com TESTAR HUD/COPIAR. |
 | **2.4.1** | Versão da interface passou a ser injetada pelo Vite (`__APP_VERSION__` ← `npm_package_version`), com `src/shared/version.ts` e uso no rodapé da central e no cabeçalho da ficha. Convenção de versionamento + changelog documentada neste arquivo (seção 0). *Regressão:* a descrição do manifest foi para 133 caracteres e estourou o limite de 128 do Owlbear — corrigida na 2.4.2. |
 | **2.4.0** | Pop-ups do Sistema no estilo manhwa/Solo Leveling; batimento e reabertura automática da HUD; fila de notificações nos metadados; botão **STATUS** na barra de ferramentas; janela interativa `status.html`; fichas e progressão persistentes; fim do bloqueio permanente por ID; reenvio de ficha; `loadSheet()` seguro; prévia e botão de teste do pop-up; `.gitignore`. |

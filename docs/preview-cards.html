@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Cards do Sistema — prévia 2.4.3</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@500;600;700;800&family=Rajdhani:wght@400;500;600;700&display=swap');
+
+* { box-sizing: border-box; }
+
+/*
+ * Toda a camada é click-through: o iframe da HUD nunca deve bloquear o mapa.
+ * O modal é aberto com `disablePointerEvents: true`, então nenhum controle
+ * interativo vive aqui — apenas informação.
+ */
+html, body {
+  width: 100%; height: 100%; margin: 0; overflow: hidden;
+  background: transparent; color: #eaf7ff;
+  font-family: 'Rajdhani', 'Arial Narrow', sans-serif;
+  pointer-events: none !important; user-select: none;
+}
+
+#hud-root { position: fixed; inset: 0; overflow: hidden; pointer-events: none !important; }
+
+/* Pilhas: avisos no topo-centro, janelas temporárias à direita, fichas embaixo. */
+#notice-stack {
+  position: fixed; top: 18px; left: 50%; transform: translateX(-50%);
+  display: grid; gap: 10px; justify-items: center;
+  width: min(600px, calc(100vw - 32px));
+  z-index: 50; pointer-events: none !important;
+}
+#window-stack, #status-stack {
+  position: fixed; right: 22px;
+  display: grid; gap: 12px; justify-items: end;
+  width: min(470px, calc(100vw - 28px));
+  pointer-events: none !important;
+}
+#window-stack { top: 22px; }
+#status-stack { bottom: 22px; }
+
+/* ------------------------------------------------------------------ */
+/* Card do Sistema — base compartilhada por avisos e janelas           */
+/* ------------------------------------------------------------------ */
+
+.sys-card {
+  --accent: #6ce7ff;
+  --accent-soft: #6ce7ff33;
+  --panel-top: #07233df7;
+  --panel-bottom: #04101ff7;
+
+  position: relative;
+  display: grid;
+  grid-template-columns: 46px 1fr;
+  align-items: stretch;
+  gap: 14px;
+  width: 100%;
+  padding: 15px 18px 17px;
+  overflow: hidden;
+  color: #eaf7ff;
+  background:
+    radial-gradient(120% 140% at 0% 0%, var(--accent-soft) 0%, transparent 58%),
+    linear-gradient(150deg, var(--panel-top), var(--panel-bottom));
+  border: 1px solid var(--accent);
+  clip-path: polygon(0 12px, 12px 0, calc(100% - 12px) 0, 100% 12px, 100% calc(100% - 12px), calc(100% - 12px) 100%, 12px 100%, 0 calc(100% - 12px));
+  box-shadow: 0 0 0 1px #02101e88, 0 14px 34px #000a, 0 0 26px var(--accent-soft);
+  animation: sys-in .42s cubic-bezier(.2, .9, .2, 1) both;
+}
+
+/* moldura interna fina */
+.sys-card:before {
+  content: ''; position: absolute; inset: 5px;
+  border: 1px solid color-mix(in srgb, var(--accent), transparent 62%);
+  clip-path: polygon(0 9px, 9px 0, calc(100% - 9px) 0, 100% 9px, 100% calc(100% - 9px), calc(100% - 9px) 100%, 9px 100%, 0 calc(100% - 9px));
+  pointer-events: none;
+}
+
+/* cantos luminosos */
+.sys-card:after {
+  content: ''; position: absolute; inset: 0;
+  background:
+    linear-gradient(90deg, var(--accent) 0 22px, transparent 22px) 0 0/100% 2px no-repeat,
+    linear-gradient(180deg, var(--accent) 0 22px, transparent 22px) 0 0/2px 100% no-repeat,
+    linear-gradient(270deg, var(--accent) 0 22px, transparent 22px) 100% 100%/100% 2px no-repeat,
+    linear-gradient(0deg, var(--accent) 0 22px, transparent 22px) 100% 100%/2px 100% no-repeat;
+  opacity: .9; pointer-events: none;
+}
+
+.sys-frame { position: absolute; inset: 0; pointer-events: none; }
+
+.sys-scan {
+  position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(180deg, transparent 0%, #d6f8ff1f 46%, #d6f8ff38 50%, #d6f8ff1f 54%, transparent 100%);
+  transform: translateY(-100%);
+  animation: sys-scan 2.6s linear infinite;
+}
+
+.sys-badge {
+  position: relative; z-index: 1;
+  display: grid; place-items: center; align-self: center;
+  width: 46px; height: 46px;
+  font: 800 20px 'Orbitron', 'Rajdhani', sans-serif;
+  color: #04121f;
+  background: linear-gradient(150deg, #eafbff, var(--accent));
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+  box-shadow: 0 0 18px var(--accent-soft);
+  animation: sys-badge-pulse 2.4s ease-in-out infinite;
+}
+
+.sys-copy { position: relative; z-index: 1; display: grid; gap: 4px; min-width: 0; align-content: center; }
+
+.sys-kicker {
+  font: 800 9.5px 'Rajdhani', sans-serif;
+  letter-spacing: 3px; text-transform: uppercase;
+  color: var(--accent);
+  text-shadow: 0 0 10px var(--accent-soft);
+  animation: sys-glitch 6s steps(1) infinite;
+}
+
+.sys-title {
+  font: 800 17px 'Orbitron', 'Rajdhani', sans-serif;
+  letter-spacing: .6px; line-height: 1.18;
+  color: #ffffff;
+  text-shadow: 0 0 14px color-mix(in srgb, var(--accent), transparent 55%);
+  overflow-wrap: anywhere;
+}
+
+.sys-body { min-width: 0; color: #d8f2ff; }
+.sys-message { margin: 0; font: 600 13.5px/1.32 'Rajdhani', sans-serif; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+.sys-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.sys-meta span {
+  font: 800 9px 'Rajdhani'; letter-spacing: 1.4px; text-transform: uppercase;
+  padding: 3px 7px; color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent), transparent 55%);
+  background: color-mix(in srgb, var(--accent), transparent 88%);
+}
+.sys-meta .sys-chip { color: #04121f; background: var(--accent); border-color: var(--accent); }
+
+/* Barra de tempo (apenas nas notificações) */
+.sys-drain {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 3px;
+  background: #04121fcc; pointer-events: none;
+}
+.sys-drain i {
+  display: block; height: 100%; width: 100%;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent), #ffffff 30%), var(--accent));
+  box-shadow: 0 0 12px var(--accent);
+  transform-origin: left center;
+  animation: sys-drain var(--drain-ms, 7000ms) linear forwards;
+}
+
+/* Botão de fechar (mantido para modalidades com clique habilitado) */
+.sys-close {
+  position: absolute; top: 8px; right: 9px; z-index: 3;
+  display: grid; place-items: center; width: 24px; height: 24px; padding: 0;
+  border: 1px solid color-mix(in srgb, var(--accent), transparent 40%);
+  background: #06172bd9; color: #fff;
+  font: 600 18px/1 'Rajdhani', sans-serif;
+  cursor: pointer; pointer-events: auto !important; user-select: none;
+}
+.sys-close:hover, .sys-close:focus-visible { background: #a92342; border-color: #ffd1da; outline: none; }
+
+/* ------------------------------------------------------------------ */
+/* Avisos (topo-centro)                                               */
+/* ------------------------------------------------------------------ */
+
+.system-notice { animation-name: sys-in; }
+.system-notice.leaving { animation: sys-out .34s ease-in both; }
+
+/* ------------------------------------------------------------------ */
+/* Janelas / fichas                                                    */
+/* ------------------------------------------------------------------ */
+
+.system-window { grid-template-columns: 40px 1fr; padding: 13px 16px 14px; }
+.system-window .sys-badge { width: 40px; height: 40px; font-size: 17px; }
+.system-window .sys-title { font-size: 15.5px; }
+.system-window .sys-message { font-size: 13px; line-height: 1.34; }
+.system-window.is-pinned { z-index: 3; }
+.system-window.is-persistent { box-shadow: 0 0 0 1px #02101e88, 0 14px 34px #000a, 0 0 30px var(--accent-soft); }
+
+/* Mini-ficha dentro do card (a ficha do jogador na HUD) */
+.sys-res { display: grid; gap: 5px; margin: 2px 0 8px; }
+.sys-res-line { display: grid; grid-template-columns: 34px 1fr auto; align-items: center; gap: 8px; }
+.sys-res-line span { font: 800 8.5px 'Rajdhani'; letter-spacing: 1.4px; color: var(--accent); }
+.sys-res-line b { font: 700 10.5px 'Rajdhani'; color: #eaf9ff; white-space: nowrap; }
+.sys-res-line b em { font-style: normal; color: #6f9db6; }
+.sys-mini-bar { height: 7px; background: #061a2c; border: 1px solid #1d6a9477; overflow: hidden; }
+.sys-mini-bar i { display: block; height: 100%; }
+.sys-mini-bar.tone-hp i { background: linear-gradient(90deg, #37e08a, #a9ffcf); box-shadow: 0 0 8px #37e08a99; }
+.sys-mini-bar.tone-pe i { background: linear-gradient(90deg, #ffb347, #ffe0a3); box-shadow: 0 0 8px #ffb34788; }
+.sys-mini-bar.tone-mana i { background: linear-gradient(90deg, #4aa8ff, #b6dcff); box-shadow: 0 0 8px #4aa8ff88; }
+
+.sys-attrs { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.sys-attrs span {
+  display: grid; place-items: center; gap: 1px; padding: 4px 2px;
+  background: color-mix(in srgb, var(--accent), transparent 90%);
+  border: 1px solid color-mix(in srgb, var(--accent), transparent 68%);
+  font: 700 11px 'Rajdhani'; color: #fff;
+}
+.sys-attrs span i { font-style: normal; font-size: 7.5px; letter-spacing: 1px; color: var(--accent); }
+.sys-line { margin: 7px 0 0; font: 700 8.5px 'Rajdhani'; letter-spacing: 1.3px; color: #9fc4d8; text-transform: uppercase; }
+
+/* ------------------------------------------------------------------ */
+/* Cores por tema (janelas) e por tipo (avisos)                        */
+/* ------------------------------------------------------------------ */
+
+.theme-blue, .notice-mission { --accent: #7ce8ff; --accent-soft: #2fbfff3d; --panel-top: #062238f7; --panel-bottom: #03101df7; }
+.theme-red, .notice-warning { --accent: #ff7d97; --accent-soft: #ff416c3d; --panel-top: #2b0a16f7; --panel-bottom: #15040bf7; }
+.theme-green { --accent: #6dffe0; --accent-soft: #25ffc43d; --panel-top: #062b25f7; --panel-bottom: #03140ff7; }
+.theme-purple { --accent: #c8a1ff; --accent-soft: #a05cff3d; --panel-top: #1b0f33f7; --panel-bottom: #0a0518f7; }
+.theme-gold, .notice-reward { --accent: #ffdc8a; --accent-soft: #ffc83b3d; --panel-top: #2a1f06f7; --panel-bottom: #130d02f7; }
+.notice-info { --accent: #9fb8ff; --accent-soft: #6e8cff33; --panel-top: #0a1730f7; --panel-bottom: #050b16f7; }
+
+/* ------------------------------------------------------------------ */
+/* Animações                                                           */
+/* ------------------------------------------------------------------ */
+
+@keyframes sys-in {
+  0%   { opacity: 0; transform: translateY(-16px) scale(.94); }
+  45%  { opacity: 1; transform: translateY(2px) scale(1.015); }
+  60%  { opacity: .55; }
+  70%  { opacity: 1; }
+  100% { opacity: 1; transform: none; }
+}
+@keyframes sys-out { to { opacity: 0; transform: translateY(-12px) scale(.97); } }
+@keyframes sys-scan { from { transform: translateY(-100%); } to { transform: translateY(100%); } }
+@keyframes sys-badge-pulse { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.25); } }
+@keyframes sys-glitch {
+  0%, 92%, 100% { transform: none; opacity: 1; }
+  93% { transform: translateX(-1px); opacity: .7; }
+  94% { transform: translateX(2px); }
+  95% { transform: translateX(-2px); opacity: 1; }
+}
+@keyframes sys-drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+
+@media (max-width: 640px) {
+  #notice-stack { top: 10px; width: calc(100vw - 20px); }
+  .sys-card { grid-template-columns: 38px 1fr; gap: 10px; padding: 12px 13px 15px; }
+  .sys-badge { width: 38px; height: 38px; font-size: 17px; }
+  .sys-title { font-size: 15px; }
+  .system-window { grid-template-columns: 34px 1fr; }
+  .system-window .sys-badge { width: 34px; height: 34px; font-size: 15px; }
+  .sys-attrs { grid-template-columns: repeat(3, 1fr); }
+  #window-stack, #status-stack { right: 10px; width: calc(100vw - 20px); }
+  #window-stack { top: 10px; }
+  #status-stack { bottom: 10px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sys-scan, .sys-badge, .sys-kicker, .sys-card { animation: none !important; }
+}
+
+/* --- apenas para a prévia: simula o tabuleiro e empilha os exemplos --- */
+html, body { pointer-events: auto !important; overflow: auto; }
+body {
+  background:
+    radial-gradient(60% 40% at 20% 10%, #12324a 0%, transparent 60%),
+    radial-gradient(50% 40% at 85% 80%, #2a1230 0%, transparent 60%),
+    #070d16;
+  padding: 26px 20px 60px;
+}
+#hud-root { position: static; display: grid; gap: 26px; max-width: 1080px; margin: 0 auto; }
+.block { display: grid; gap: 10px; }
+.block > h2 {
+  margin: 0; font: 800 10px 'Rajdhani', sans-serif; letter-spacing: 3px;
+  text-transform: uppercase; color: #7f9db0;
+}
+.grid { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); align-items: start; }
+.grid .sys-card { max-width: 420px; }
+.lead { color: #b9d6e6; font: 600 14px/1.5 'Rajdhani', sans-serif; max-width: 720px; }
+.lead b { color: #7ce8ff; }
+</style>
+</head>
+<body>
+<div id="hud-root">
+  <p class="lead">Todos os cards abaixo usam o <b>mesmo componente</b> (<code>.sys-card</code>): badge em losango, kicker “SISTEMA · …”, título, corpo e moldura chanfrada com varredura. Muda apenas a cor (variáveis <code>--accent</code>/<code>--panel-*</code>) e o conteúdo. A barra de tempo aparece só nos pop-ups.</p>
+  <div class="block">
+    <h2>Pop-ups de notificação (topo da tela)</h2>
+    <div class="grid">
+      <article class="sys-card system-notice notice-mission" style="--drain-ms:7000ms">
+  <span class="sys-frame"></span><span class="sys-scan"></span>
+  <span class="sys-badge">◆</span>
+  <div class="sys-copy">
+    <span class="sys-kicker">SISTEMA · NOVA MISSÃO</span>
+    <strong class="sys-title">A PORTA DO NORTE SE ABRIU</strong>
+    <div class="sys-body"><p class="sys-message">Um portão vermelho surgiu na fronteira. Investigue antes do anoitecer.</p></div>
+    
+  </div>
+  <span class="sys-drain"><i></i></span>
+</article>
+      <article class="sys-card system-notice notice-warning" style="--drain-ms:7000ms">
+  <span class="sys-frame"></span><span class="sys-scan"></span>
+  <span class="sys-badge">!</span>
+  <div class="sys-copy">
+    <span class="sys-kicker">SISTEMA · ALERTA</span>
+    <strong class="sys-title">PERIGO IMINENTE</strong>
+    <div class="sys-body"><p class="sys-message">Uma horda se aproxima. Vocês têm 1 hora de jogo.</p></div>
+    
+  </div>
+  <span class="sys-drain"><i></i></span>
+</article>
+      <article class="sys-card system-notice notice-reward" style="--drain-ms:7000ms">
+  <span class="sys-frame"></span><span class="sys-scan"></span>
+  <span class="sys-badge">✦</span>
+  <div class="sys-copy">
+    <span class="sys-kicker">SISTEMA · RECOMPENSA</span>
+    <strong class="sys-title">RECOMPENSA ENTREGUE</strong>
+    <div class="sys-body"><p class="sys-message">+1 200 EXP · Medalha de Prata.</p></div>
+    
+  </div>
+  <span class="sys-drain"><i></i></span>
+</article>
+    </div>
+  </div>
+  <div class="block">
+    <h2>Janelas enviadas pelo mestre</h2>
+    <div class="grid">
+      <article class="sys-card system-window theme-blue is-timed">
+  <span class="sys-frame"></span><span class="sys-scan"></span>
+  <span class="sys-badge">◆</span>
+  <div class="sys-copy">
+    <span class="sys-kicker">SISTEMA · MISSÃO</span>
+    <strong class="sys-title">RECUPERAR O CRISTAL DE GELO</strong>
+    <div class="sys-body"><p class="sys-message">O cristal está na Caverna de Gelo. Voltem com ele antes da terceira lua.</p></div>
+    <div class="sys-meta"><span>Rank B</span><span>PRAZO 3 dias</span></div>
+  </div>
+  
+</article>
+      <article class="sys-card system-window theme-gold is-pinned">
+  <span class="sys-frame"></span><span class="sys-scan"></span>
+  <span class="sys-badge">✦</span>
+  <div class="sys-copy">
+    <span class="sys-kicker">SISTEMA · RECOMPENSA</span>
+    <strong class="sys-title">CONTRATO CUMPRIDO</strong>
+    <div class="sys-body"><p class="sys-message">A guilda reconhece o feito. Recompensa liberada no altar.</p></div>
+    <div class="sys-meta"><span>Rank A</span><span class="sys-chip">FIXA</span></div>
+  </div>
+  
+</article>
+    </div>
+  </div>
+  <div class="block">
+    <h2>Ficha do personagem (janela fixa)</h2>
+    <div class="grid">
+      <article class="sys-card system-window theme-purple is-persistent">
+  <span class="sys-frame"></span><span class="sys-scan"></span>
+  <span class="sys-badge">◈</span>
+  <div class="sys-copy">
+    <span class="sys-kicker">SISTEMA · STATUS</span>
+    <strong class="sys-title">KIM HA-JIN</strong>
+    <div class="sys-body"><div class="sys-res">
+    <div class="sys-res-line"><span>PV</span><div class="sys-mini-bar tone-hp"><i style="width:72%"></i></div><b>36<em>/50</em></b></div>
+    <div class="sys-res-line"><span>PE</span><div class="sys-mini-bar tone-pe"><i style="width:45%"></i></div><b>9<em>/20</em></b></div>
+    <div class="sys-res-line"><span>MANA</span><div class="sys-mini-bar tone-mana"><i style="width:88%"></i></div><b>44<em>/50</em></b></div>
+  </div>
+  <div class="sys-attrs"><span><i>FOR</i>18</span><span><i>DES</i>14</span><span><i>CON</i>16</span><span><i>INT</i>12</span><span><i>SAB</i>15</span><span><i>CAR</i>10</span></div>
+  <p class="sys-line">NÍVEL 7 · CAÇADOR · FERREIRO · ALQUIMISTA</p></div>
+    <div class="sys-meta"><span>Nível 7</span><span class="sys-chip">FIXA</span></div>
+  </div>
+  
+</article>
+    </div>
+  </div>
+</div>
+</body>
+</html>

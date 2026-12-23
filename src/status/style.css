@@ -36,8 +36,17 @@ body.status-page { display: block; }
   padding-bottom: 12px; margin-bottom: 4px;
   border-bottom: 1px solid #6ce7ff4d;
 }
-.title-block { display: grid; gap: 3px; }
-.system-kicker { font: 800 10px 'Rajdhani'; letter-spacing: 2.6px; color: #8cecff; text-shadow: 0 0 10px #2fbfff66; }
+.status-badge {
+  flex: none; display: grid; place-items: center; width: 42px; height: 42px;
+  font: 800 19px 'Orbitron', 'Rajdhani', sans-serif; color: #04121f;
+  background: linear-gradient(150deg, #eafbff, #6ce7ff);
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+  box-shadow: 0 0 18px #2fbfff55;
+  animation: status-badge-pulse 2.4s ease-in-out infinite;
+}
+@keyframes status-badge-pulse { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.25); } }
+.title-block { display: grid; gap: 3px; flex: 1; min-width: 0; }
+.system-kicker { font: 800 9.5px 'Rajdhani'; letter-spacing: 3px; color: #7ce8ff; text-shadow: 0 0 10px #2fbfff66; }
 .system-sub { font: 700 9px 'Rajdhani'; letter-spacing: 1.8px; color: #5f93b3; }
 
 .close {

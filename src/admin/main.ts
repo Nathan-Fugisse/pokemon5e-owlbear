@@ -1,7 +1,7 @@
 import OBR from "@owlbear-rodeo/sdk";
 import { readRoomState, writeRoomState } from "../shared/room";
 import { openHud, openStatus } from "../shared/hud";
-import { noticeKindLabel, pruneNotices } from "../shared/notices";
+import { categoryGlyph, noticeKindLabel, pruneNotices } from "../shared/notices";
 import { ABILITY_KEYS, ABILITY_LABELS, abilityValue, escapeHtml, findSheet, occupationsOf, percentOf, sheetWindow, sheetWindowFor } from "../shared/format";
 import { APP_VERSION } from "../shared/version";
 import { diagnosticsReport, hudStatus, isStateNearLimit, recordError, startDiagnostics, type DiagnosticsInput } from "../shared/diagnostics";
@@ -141,7 +141,7 @@ function activeWindowsHtml(): string {
     .filter((item) => item.recipients === "all" || (item.recipientIds ?? []).includes(myPlayerId))
     .filter(isActive);
   if (!mine.length) return `<p class="hint">Nenhuma janela ativa neste momento.</p>`;
-  return mine.slice(-6).reverse().map((item) => `<article class="window-row"><div><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.category)}${item.difficulty ? ` · ${escapeHtml(item.difficulty)}` : ""}</small><small class="window-body-mini">${escapeHtml(String(item.body).slice(0, 400))}</small></div></article>`).join("");
+  return mine.slice(-6).reverse().map((item) => `<article class="window-row mini-card theme-${escapeHtml(item.theme)}"><span class="mini-badge" aria-hidden="true">${categoryGlyph(item.category)}</span><div class="mini-copy"><span class="mini-kicker">SISTEMA · ${escapeHtml(item.category)}</span><strong>${escapeHtml(item.title)}</strong><small class="window-body-mini">${escapeHtml(String(item.body).slice(0, 400))}</small></div></article>`).join("");
 }
 
 function renderLocked(): void {

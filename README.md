@@ -1,4 +1,4 @@
-# Sistema RPG — Owlbear Rodeo 2.4.2
+# Sistema RPG — Owlbear Rodeo 2.4.3
 
 Extensão de Sistema RPG inspirada em interfaces de anime/manhwa.
 
@@ -6,6 +6,7 @@ Extensão de Sistema RPG inspirada em interfaces de anime/manhwa.
 - Central do Mestre e central do jogador com ficha completa.
 - HUD holográfica dos participantes com janelas e pop-ups em tempo real.
 - Pop-ups de notificação no estilo "Sistema" de manhwa / Solo Leveling, com entrada animada, varredura e barra de tempo.
+- **2.4.3** — o mesmo card `.sys-*` desenha notificações, janelas do mestre e a ficha (badge em losango, kicker “SISTEMA · …”, título, corpo e, só nos avisos, barra de tempo); a cor muda por tema/tipo/cor personalizada através das variáveis `--accent`/`--panel-*`, sem CSS novo por janela.
 - Botão **STATUS** na barra de ferramentas do Owlbear e janela interativa da ficha (`status.html`).
 - Fichas **permanentes** na tela do jogador: não expiram por tempo, só quando o jogador fecha ou o mestre reenvia.
 - Batimento da HUD: se a camada visual cair, ela é reaberta automaticamente; notificações enviadas nesse intervalo ficam na fila e aparecem ao voltar.

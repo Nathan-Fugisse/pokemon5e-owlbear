@@ -14,6 +14,25 @@ const KIND_GLYPH: Record<NoticeKind, string> = {
   INFO: "i",
 };
 
+/**
+ * Glifo do badge (losango) por categoria de janela. Fica no módulo compartilhado
+ * para a HUD e a central do jogador desenharem exatamente o mesmo símbolo.
+ */
+const CATEGORY_GLYPH: Record<string, string> = {
+  "MISSÃO": "◆",
+  "INFORMAÇÃO": "i",
+  "ALERTA": "!",
+  "STATUS": "◈",
+  "EVENTO": "✦",
+  "CONQUISTA": "★",
+  "CONDIÇÃO": "▲",
+  "RECOMPENSA": "✦",
+};
+
+export function categoryGlyph(category: string): string {
+  return CATEGORY_GLYPH[category] ?? "◈";
+}
+
 export function noticeKindLabel(kind: NoticeKind): string {
   return KIND_LABEL[kind] ?? KIND_LABEL.INFO;
 }

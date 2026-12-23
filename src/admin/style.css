@@ -96,3 +96,36 @@
 .diag-actions{display:flex;flex-wrap:wrap;gap:7px}
 .diag-actions .mini{flex:1 1 auto;min-width:92px}
 .window-body-mini{white-space:pre-wrap;font-size:11px!important;color:#a9c8da!important}
+
+/* Mini-card das janelas ativas: mesma linguagem visual do card da HUD. */
+.mini-card {
+  --accent: #7ce8ff;
+  --accent-soft: #2fbfff33;
+  display: grid !important;
+  grid-template-columns: 34px 1fr;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px !important;
+  background:
+    radial-gradient(120% 140% at 0% 0%, var(--accent-soft) 0%, transparent 60%),
+    linear-gradient(150deg, #062238, #03101d) !important;
+  border: 1px solid color-mix(in srgb, var(--accent), transparent 40%) !important;
+  clip-path: polygon(0 9px, 9px 0, 100% 0, 100% calc(100% - 9px), calc(100% - 9px) 100%, 0 100%);
+}
+.mini-card.theme-red { --accent: #ff7d97; --accent-soft: #ff416c33; }
+.mini-card.theme-green { --accent: #6dffe0; --accent-soft: #25ffc433; }
+.mini-card.theme-purple { --accent: #c8a1ff; --accent-soft: #a05cff33; }
+.mini-card.theme-gold { --accent: #ffdc8a; --accent-soft: #ffc83b33; }
+.mini-badge {
+  display: grid; place-items: center; width: 34px; height: 34px;
+  font: 800 15px 'Orbitron', 'Rajdhani', sans-serif; color: #04121f;
+  background: linear-gradient(150deg, #eafbff, var(--accent));
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+.mini-copy { display: grid; gap: 2px; min-width: 0; }
+.mini-kicker {
+  font: 800 8.5px 'Rajdhani', sans-serif; letter-spacing: 2.4px;
+  text-transform: uppercase; color: var(--accent);
+}
+.mini-card strong { font: 800 14px 'Orbitron', 'Rajdhani', sans-serif; color: #fff; overflow-wrap: anywhere; }
+.mini-card .window-body-mini { color: #d8f2ff; }

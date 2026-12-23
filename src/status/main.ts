@@ -61,8 +61,9 @@ function render(): void {
     <div class="sheet-panel">
       <span class="corner tl"></span><span class="corner tr"></span><span class="corner bl"></span><span class="corner br"></span>
       <header>
+        <span class="status-badge" aria-hidden="true">◈</span>
         <div class="title-block">
-          <span class="system-kicker">⸢ SISTEMA ⸥ · FICHA DO PERSONAGEM</span>
+          <span class="system-kicker">SISTEMA · FICHA DO PERSONAGEM</span>
           <span class="system-sub">CONEXÃO DIRETA COM A SALA · v${escapeHtml(APP_VERSION)}</span>
         </div>
         <button type="button" class="close" id="close-status" aria-label="Fechar ficha">×</button>
