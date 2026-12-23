@@ -4,6 +4,7 @@ import { openHud, openStatus } from "../shared/hud";
 import { noticeKindLabel, pruneNotices } from "../shared/notices";
 import { ABILITY_KEYS, ABILITY_LABELS, abilityValue, escapeHtml, findSheet, occupationsOf, percentOf, sheetWindow, sheetWindowFor } from "../shared/format";
 import { APP_VERSION } from "../shared/version";
+import { diagnosticsReport, hudStatus, isStateNearLimit, recordError, startDiagnostics, type DiagnosticsInput } from "../shared/diagnostics";
 import { BROADCAST_CHANNEL, EMPTY_STATE, PLAYER_NAME_KEY, proficiencyForLevel, type AbilityKey, type CharacterSheet, type InventoryItem, type RoomState, type SystemAchievement, type SystemBroadcast, type SystemCondition, type SystemMission, type SystemNotice, type SystemWindow, type WindowCategory, type WindowTheme } from "../shared/types";
 import "./style.css";
 
@@ -22,10 +23,79 @@ const valueOf = (selector: string): string => document.querySelector<HTMLInputEl
 const numberOf = (selector: string): number => Math.trunc(Number(valueOf(selector)) || 0);
 const field = (name: string, label: string, value = "0") => `<label>${label}<input type="number" data-attribute="${name}" value="${escapeHtml(value)}" /></label>`;
 
+function diagnosticsInput(): DiagnosticsInput {
+  return { version: APP_VERSION, role: isGM ? "GM" : "PLAYER", playerId: myPlayerId, state };
+}
+
+function renderDiagnostics(): void {
+  const body = document.querySelector<HTMLElement>("#diag-body");
+  if (!body) return;
+  body.textContent = diagnosticsReport(diagnosticsInput());
+}
+
+function diagnosticsHtml(): string {
+  const near = isStateNearLimit(state);
+  return `<section class="panel diag">
+    <div class="section-heading"><h3>DIAGNÓSTICO</h3><span class="chip">V${escapeHtml(APP_VERSION)}</span></div>
+    <p class="hint">Se algo não aparecer na tela, use COPIAR e envie este bloco junto do relato.</p>
+    <pre class="diag-body" id="diag-body">${escapeHtml(diagnosticsReport(diagnosticsInput()))}</pre>
+    <div class="diag-actions">
+      <button type="button" class="mini" id="diag-refresh">ATUALIZAR</button>
+      <button type="button" class="mini" id="diag-test-hud">TESTAR HUD</button>
+      <button type="button" class="mini" id="diag-copy">COPIAR</button>
+    </div>
+    ${near ? `<p class="hint security-note">A sala está acima de 85% do limite de 24 KB dos metadados. Apague registros antigos para o mestre conseguir salvar.</p>` : ""}
+  </section>`;
+}
+
+async function copyDiagnostics(): Promise<void> {
+  const report = diagnosticsReport(diagnosticsInput());
+  try {
+    await navigator.clipboard.writeText(report);
+    toast("Diagnóstico copiado.");
+  } catch {
+    toast("Não foi possível copiar automaticamente. Selecione o texto do painel.", true);
+  }
+}
+
+async function testHud(): Promise<void> {
+  renderDiagnostics();
+  try {
+    await openHud();
+  } catch (error) {
+    recordError(error instanceof Error ? error.message : "falha ao abrir a HUD");
+    renderDiagnostics();
+    toast("Não foi possível abrir a HUD. Veja o diagnóstico.", true);
+    return;
+  }
+  toast("HUD solicitada. Verificando resposta em 6 segundos…");
+  window.setTimeout(() => {
+    renderDiagnostics();
+    const hud = hudStatus();
+    toast(hud.alive ? "HUD respondeu: a camada está ativa." : "A HUD não respondeu. Copie o diagnóstico e envie.", !hud.alive);
+  }, 6000);
+}
+
+let diagnosticsTimer = 0;
+function startDiagnosticsRefresh(): void {
+  if (diagnosticsTimer) return;
+  diagnosticsTimer = window.setInterval(() => {
+    if (document.querySelector("#diag-body")) renderDiagnostics();
+  }, 3000);
+}
+
 function shell(content: string): void {
-  app.innerHTML = `<header class="top"><div class="brand-mark">S</div><div><div class="eyebrow">${isGM ? "INTERFACE DE ADMINISTRAÇÃO" : "CENTRAL DO JOGADOR"}</div><h1>SISTEMA</h1></div>${isGM ? "" : `<button type="button" class="hud-reopen" id="header-status">STATUS</button>`}<button type="button" class="hud-reopen" id="open-hud">${isGM ? "ABRIR / REABRIR HUD" : "ABRIR HUD"}</button><span class="role">${isGM ? "MESTRE" : "JOGADOR"}</span></header>${content}`;
-  document.querySelector<HTMLButtonElement>("#open-hud")?.addEventListener("click", () => void openHud().then(() => toast("HUD aberta.")).catch((error) => toast(error instanceof Error ? error.message : "Não foi possível abrir a HUD.", true)));
+  app.innerHTML = `<header class="top"><div class="brand-mark">S</div><div><div class="eyebrow">${isGM ? "INTERFACE DE ADMINISTRAÇÃO" : "CENTRAL DO JOGADOR"}</div><h1>SISTEMA</h1></div>${isGM ? "" : `<button type="button" class="hud-reopen" id="header-status">STATUS</button>`}<button type="button" class="hud-reopen" id="open-hud">${isGM ? "ABRIR / REABRIR HUD" : "ABRIR HUD"}</button><span class="role">${isGM ? "MESTRE" : "JOGADOR"}</span></header>${content}${diagnosticsHtml()}`;
+  document.querySelector<HTMLButtonElement>("#open-hud")?.addEventListener("click", () => void openHud().then(() => toast("HUD aberta.")).catch((error) => {
+    recordError(error instanceof Error ? error.message : "falha ao abrir a HUD");
+    toast(error instanceof Error ? error.message : "Não foi possível abrir a HUD.", true);
+    renderDiagnostics();
+  }));
   document.querySelector<HTMLButtonElement>("#header-status")?.addEventListener("click", () => void openStatus().catch((error) => toast(error instanceof Error ? error.message : "Não foi possível abrir a ficha.", true)));
+  document.querySelector<HTMLButtonElement>("#diag-refresh")?.addEventListener("click", () => { renderDiagnostics(); toast("Diagnóstico atualizado."); });
+  document.querySelector<HTMLButtonElement>("#diag-copy")?.addEventListener("click", () => void copyDiagnostics());
+  document.querySelector<HTMLButtonElement>("#diag-test-hud")?.addEventListener("click", () => void testHud());
+  startDiagnosticsRefresh();
 }
 function sheetPanelHtml(sheet: CharacterSheet | undefined): string {
   if (!sheet) {
@@ -59,6 +129,21 @@ function recentNoticesHtml(): string {
   return notices.map((notice) => `<article class="notice-row kind-${String(notice.kind).toLowerCase()}"><div><strong>${escapeHtml(notice.title)}</strong><small>${escapeHtml(notice.message)}</small></div><span class="notice-time">${new Date(Number(notice.createdAt) || Date.now()).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</span></article>`).join("");
 }
 
+/** Janelas que o jogador veria na HUD agora — listadas também na central. */
+function activeWindowsHtml(): string {
+  const now = Date.now();
+  const isActive = (item: SystemWindow) => {
+    if (item.persistent === true || Number(item.durationSeconds) === 0) return true;
+    const seconds = Math.max(1, Math.min(3600, Number(item.durationSeconds) || 7));
+    return Number(item.createdAt) + seconds * 1000 > now;
+  };
+  const mine = state.windows
+    .filter((item) => item.recipients === "all" || (item.recipientIds ?? []).includes(myPlayerId))
+    .filter(isActive);
+  if (!mine.length) return `<p class="hint">Nenhuma janela ativa neste momento.</p>`;
+  return mine.slice(-6).reverse().map((item) => `<article class="window-row"><div><strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.category)}${item.difficulty ? ` · ${escapeHtml(item.difficulty)}` : ""}</small><small class="window-body-mini">${escapeHtml(String(item.body).slice(0, 400))}</small></div></article>`).join("");
+}
+
 function renderLocked(): void {
   const sheet = findSheet(state, myPlayerId);
   const playerName = players.find((player) => player.id === myPlayerId)?.name || "Jogador";
@@ -79,6 +164,11 @@ function renderLocked(): void {
     <section class="panel">
       <div class="section-heading"><h3>AVISOS DO SISTEMA</h3><span class="chip">ÚLTIMOS RECEBIDOS</span></div>
       ${recentNoticesHtml()}
+    </section>
+    <section class="panel">
+      <div class="section-heading"><h3>JANELAS ATIVAS</h3><span class="chip">MESMO SEM HUD</span></div>
+      <p class="hint">As mesmas janelas que aparecem sobre o tabuleiro. Se a HUD não abrir, o conteúdo continua aqui.</p>
+      ${activeWindowsHtml()}
     </section>
     <section class="panel">
       <div class="section-heading"><h3>HUD DO JOGADOR</h3><span class="chip">SOBRE O TABULEIRO</span></div>
@@ -421,6 +511,7 @@ async function initialize(): Promise<void> {
   isGM = (await OBR.player.getRole()) === "GM";
   state = await readRoomState();
   await loadPlayers();
+  startDiagnostics(myPlayerId);
   render();
 
   if (isGM) {
@@ -444,4 +535,20 @@ async function initialize(): Promise<void> {
     renderLocked();
   });
 }
-OBR.onReady(() => { void initialize().catch(error => { console.error(error); app.innerHTML = `<main><section class="panel"><h2>Não foi possível iniciar o Sistema</h2><p>${escapeHtml(error instanceof Error ? error.message : "Erro desconhecido")}</p></section></main>`; }); });
+// A página só desenha de verdade dentro do Owlbear (OBR.onReady).
+// Este aviso evita a "tela vazia" quando ela é aberta numa aba comum.
+window.setTimeout(() => {
+  const boot = document.querySelector<HTMLElement>("#boot");
+  if (!boot) return;
+  const status = document.querySelector<HTMLElement>("#boot-status");
+  if (status) status.textContent = "Sem resposta do Owlbear. Abra a extensão pelo ícone dela dentro da sala.";
+}, 6000);
+
+OBR.onReady(() => {
+  void initialize().catch((error) => {
+    const message = error instanceof Error ? error.message : "Erro desconhecido";
+    recordError(message);
+    console.error("Sistema: falha ao iniciar a central.", error);
+    app.innerHTML = `<main><section class="panel"><h2>Não foi possível iniciar o Sistema</h2><p>${escapeHtml(message)}</p><p class="hint">Abra o DIAGNÓSTICO abaixo ou o console do navegador para ver o detalhe.</p></section></main>`;
+  });
+});

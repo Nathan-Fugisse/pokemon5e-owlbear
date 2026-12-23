@@ -7,7 +7,19 @@
     <title>Sistema — Central do Mestre</title>
   </head>
   <body>
-    <div id="app"></div>
+    <!--
+      Este bloco é o "boot": fica visível até a central renderizar de verdade.
+      Se a página for aberta fora do Owlbear, o SDK nunca fica pronto e a
+      mensagem continua na tela — antes disso o usuário via só uma tela vazia.
+    -->
+    <div id="app">
+      <main class="boot" id="boot">
+        <div class="boot-mark">M</div>
+        <h1>SISTEMA</h1>
+        <p class="boot-status" id="boot-status">Conectando à sala…</p>
+        <p class="boot-hint">Esta central só funciona dentro do Owlbear Rodeo. Se a mensagem acima não desaparecer, abra a extensão pelo ícone dela na barra lateral da sala.</p>
+      </main>
+    </div>
     <script type="module" src="/src/admin/main.ts"></script>
   </body>
 </html>

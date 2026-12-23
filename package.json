@@ -1,13 +1,14 @@
 {
   "name": "sistema-owlbear",
   "private": true,
-  "version": "2.4.1",
+  "version": "2.4.2",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "preview": "vite preview",
-    "check": "tsc --noEmit"
+    "check:manifest": "node scripts/check-manifest.mjs --plain",
+    "check": "npm run check:manifest && tsc --noEmit",
+    "build": "npm run check:manifest && tsc --noEmit && vite build",
+    "preview": "vite preview"
   },
   "dependencies": {
     "@owlbear-rodeo/sdk": "^3.1.0"

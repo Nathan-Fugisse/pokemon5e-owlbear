@@ -1,4 +1,4 @@
-# Sistema RPG — Owlbear Rodeo 2.4.1
+# Sistema RPG — Owlbear Rodeo 2.4.2
 
 Extensão de Sistema RPG inspirada em interfaces de anime/manhwa.
 
@@ -23,8 +23,12 @@ Extensão de Sistema RPG inspirada em interfaces de anime/manhwa.
 
 ## Desenvolvimento
 - `npm install`
-- `npm run check`
+- `npm run check` (valida o manifest e o TypeScript)
 - `npm run build`
+
+### Validação do manifest
+`npm run check:manifest` confere os limites do Owlbear (descrição ≤ 128 caracteres, campos obrigatórios, versão semver e coerência com o `package.json`) e roda automaticamente em `check` e `build`.
+Na 2.4.1 a descrição foi para 133 caracteres e o Owlbear passou a recusar a extensão (“Unable to load extension”); com essa trava o build falha antes de publicar.
 
 ## Publicação
 Conecte o repositório ao Vercel. O `vercel.json` define `npm run build` e `dist`.

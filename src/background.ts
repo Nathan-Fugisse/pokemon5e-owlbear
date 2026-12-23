@@ -9,12 +9,21 @@ import {
   type SystemBroadcast,
 } from "./shared/types";
 
-/** Quanto tempo sem "batimento" da HUD indica que a camada caiu/foi fechada. */
-const HUD_STALE_MS = 12000;
-/** Evita reabrir a HUD em loop enquanto a janela anterior ainda está carregando. */
-const HUD_REOPEN_COOLDOWN_MS = 6000;
-/** Depois desse número de tentativas sem sucesso, paramos de insistir sozinhos. */
-const HUD_MAX_ATTEMPTS = 6;
+/**
+ * Política conservadora de recuperação da HUD (2.4.2).
+ *
+ * A 2.4.0 reabria a camada a cada 12s e também "com força" a cada notificação.
+ * Em clientes onde o batimento não chega, isso fazia o modal recarregar em
+ * loop — janelas e pop-ups morriam no meio da animação. Agora:
+ *  - tolerância maior (25s) antes de considerar a HUD perdida;
+ *  - no máximo 2 aberturas automáticas por sessão;
+ *  - notificação NUNCA força reabertura (os avisos vão pelos metadados).
+ */
+const HUD_STALE_MS = 25000;
+const HUD_REOPEN_COOLDOWN_MS = 15000;
+const HUD_MAX_AUTO_ATTEMPTS = 2;
+/** Com a ficha aberta, não abrimos nada por cima. */
+const STATUS_GUARD_MS = 10000;
 
 let hudOpening = false;
 let hudOpenedAt = 0;
@@ -47,17 +56,15 @@ async function syncProfileName(): Promise<void> {
 
 /**
  * Garante que a camada holográfica esteja aberta neste cliente.
- * `force` ignora o teste de "batimento" (usado na inicialização e quando uma
- * notificação chega com a HUD fechada — o jogador não pode perder o pop-up).
+ * `startup` é a única abertura que ignora o limite de tentativas automáticas.
  */
-async function ensureHud(force = false): Promise<void> {
+async function ensureHud(startup = false): Promise<void> {
   if (hudOpening) return;
-  // A ficha do jogador está aberta: não abrimos a HUD por cima dela.
-  if (Date.now() - lastStatusAlive < 8000) return;
-  const fresh = lastHudAlive > 0 && Date.now() - lastHudAlive < HUD_STALE_MS;
-  if (!force && fresh) return;
+  if (Date.now() - lastStatusAlive < STATUS_GUARD_MS) return;
+  const alive = lastHudAlive > 0 && Date.now() - lastHudAlive < HUD_STALE_MS;
+  if (alive) return;
+  if (!startup && hudAttempts >= HUD_MAX_AUTO_ATTEMPTS) return;
   if (Date.now() - hudOpenedAt < HUD_REOPEN_COOLDOWN_MS) return;
-  if (!force && hudAttempts >= HUD_MAX_ATTEMPTS) return;
   hudOpening = true;
   hudAttempts += 1;
   try {
@@ -118,11 +125,12 @@ OBR.onReady(() => {
       lastStatusAlive = Date.now();
     });
 
-    // Notificação chegando com a HUD fechada: reabre antes de exibir o pop-up.
+    // Notificação chegando: só tentamos abrir a HUD se ela NUNCA respondeu.
+    // Com a HUD viva, o pop-up chega normalmente e reabrir só causaria pisca.
     OBR.broadcast.onMessage(BROADCAST_CHANNEL, (event: { data: unknown }) => {
       const message = event.data as SystemBroadcast | undefined;
-      if (message && typeof message === "object" && message.type === "NOTICE") {
-        void ensureHud(true);
+      if (message && typeof message === "object" && message.type === "NOTICE" && lastHudAlive === 0) {
+        void ensureHud();
       }
     });
 
@@ -131,8 +139,10 @@ OBR.onReady(() => {
     });
 
     window.setInterval(() => {
-      // Só reabre quando a HUD realmente sumiu (fechada, travada ou recarregada).
-      if (lastHudAlive > 0 && Date.now() - lastHudAlive > HUD_STALE_MS) void ensureHud();
-    }, 5000);
+      // Reabertura automática limitada: no máximo 2 vezes por sessão.
+      if (hudAttempts >= HUD_MAX_AUTO_ATTEMPTS) return;
+      if (lastHudAlive > 0 && Date.now() - lastHudAlive <= HUD_STALE_MS) return;
+      void ensureHud();
+    }, 10000);
   })().catch((error) => console.error("Sistema: falha ao iniciar o processo de fundo.", error));
 });
