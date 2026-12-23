@@ -52,19 +52,22 @@ function render(state: RoomState): void {
   for (const item of state.windows.filter(visibleToPlayer)) {
     if (closedWindowIds.has(item.id) || windowTimers.has(item.id)) continue;
     const seconds = Math.max(1, Math.min(3600, Number(item.durationSeconds) || 7));
-    const remaining = Math.max(0, item.createdAt + seconds * 1000 - Date.now());
+    const expiresAt = Number(item.createdAt) + seconds * 1000;
+    const remaining = expiresAt - Date.now();
+    if (!Number.isFinite(expiresAt) || remaining <= 0) { closedWindowIds.add(item.id); continue; }
     const timer = window.setTimeout(() => closeWindow(item.id), remaining);
     windowTimers.set(item.id, timer);
   }
+  saveClosedWindows();
   const activeIds = new Set(state.windows.map(item => item.id));
   for (const [id, timer] of windowTimers) if (!activeIds.has(id)) { window.clearTimeout(timer); windowTimers.delete(id); }
-  const cards = state.windows.filter(visibleToPlayer).filter(item => !closedWindowIds.has(item.id)).map((item, index) => `
+  const cards = state.windows.filter(visibleToPlayer).filter(item => !closedWindowIds.has(item.id) && Date.now() < Number(item.createdAt) + Math.max(1, Math.min(3600, Number(item.durationSeconds) || 7)) * 1000).map((item, index) => `
     <article class="system-window theme-${escapeHtml(item.theme)} ${item.pinned ? "is-pinned" : ""}" data-window="${escapeHtml(item.id)}" style="right:26px;top:${26 + index * 18}px;${/^#[0-9a-fA-F]{6}$/.test(item.customColor || "") ? `--glow:${item.customColor};--panel-a:color-mix(in srgb, ${item.customColor} 82%, #071426);--panel-b:color-mix(in srgb, ${item.customColor} 58%, #020914);--shine:color-mix(in srgb, ${item.customColor} 24%, transparent);` : ""}">
       <div class="window-frame">
         <div class="window-topline"></div>
         <header class="window-header">
           <span class="window-kicker">◈ SYSTEM INTERFACE</span>
-          <button class="window-close" type="button" data-close-window="${escapeHtml(item.id)}" aria-label="Fechar janela" title="Fechar">×</button>
+          
         </header>
         <div class="window-content">
           <div class="window-category">${escapeHtml(item.category)}</div>
@@ -83,17 +86,8 @@ function render(state: RoomState): void {
     root.prepend(stack);
   }
   stack.innerHTML = cards;
-  let statusToggle = root.querySelector<HTMLButtonElement>("#player-status-toggle");
-  if (!statusToggle) {
-    statusToggle = document.createElement("button"); statusToggle.id = "player-status-toggle"; statusToggle.type = "button";
-    statusToggle.textContent = "STATUS"; statusToggle.setAttribute("aria-label", "Abrir meu status"); root.append(statusToggle);
-    statusToggle.addEventListener("click", () => { const panel = root.querySelector<HTMLElement>("#player-status-panel"); if (panel) panel.hidden = !panel.hidden; });
-  }
-  let statusPanel = root.querySelector<HTMLElement>("#player-status-panel");
-  if (!statusPanel) { statusPanel = document.createElement("section"); statusPanel.id = "player-status-panel"; statusPanel.hidden = true; root.append(statusPanel); }
-  const sheet = state.characterSheets.find(item => item.playerId === currentPlayerId);
-  statusPanel.innerHTML = sheet ? `<header><strong>MEU STATUS</strong><button type="button" id="close-player-status" aria-label="Fechar">×</button></header><h2>${escapeHtml(sheet.characterName)}</h2><p>NÍVEL ${sheet.level} · ${escapeHtml(sheet.className || "Sem classe")}</p><div class="status-grid"><span>PV <b>${sheet.hp}/${sheet.hpMax}</b></span><span>PE <b>${sheet.pe}/${sheet.peMax}</b></span><span>MANA <b>${sheet.mana}/${sheet.manaMax}</b></span><span>EXP <b>${sheet.experience ?? 0}</b></span><span>ESQUIVA <b>${sheet.passiveDodge}</b></span><span>RED. DANO <b>${sheet.damageReduction}</b></span></div><h3>ATRIBUTOS</h3><div class="status-grid">${([['FOR','for'],['DES','des'],['CON','con'],['INT','int'],['SAB','sab'],['CAR','car']] as const).map(([label,key]) => `<span>${label} <b>${sheet.attributes[key]}</b></span>`).join("")}</div><p class="status-occupations">OCUPAÇÕES: ${[sheet.occupation1,sheet.occupation2,sheet.occupation3].filter(Boolean).map(escapeHtml).join(" · ") || "Não definidas"}</p>` : `<header><strong>MEU STATUS</strong><button type="button" id="close-player-status" aria-label="Fechar">×</button></header><p>Seu mestre ainda não cadastrou sua ficha.</p>`;
-  statusPanel.querySelector<HTMLButtonElement>("#close-player-status")?.addEventListener("click", () => { statusPanel!.hidden = true; });
+  // A HUD modal with disablePointerEvents=true is intentionally click-through.
+  // Status is opened from the player extension popover, which receives normal input.
 }
 
 // Delegação no elemento raiz: continua funcionando após cada atualização do HUD.
